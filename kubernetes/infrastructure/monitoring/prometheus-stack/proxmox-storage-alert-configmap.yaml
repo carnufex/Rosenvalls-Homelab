@@ -22,6 +22,27 @@ data:
   # alert. Templates are skipped. When the VM list cannot be read, the
   # ProxmoxVMStopped alerts already firing are left to run out by themselves.
   #
+  # The same run reads every physical disk of every Proxmox node
+  # (GET /nodes/<node>/disks/list and /disks/smart) and logs one line per disk,
+  # "OK node=.. device=.. disk=<serial> health=.. <counters>" or "ALERT ...".
+  # On 2026-11-29 the SATA link of the WD Red in desktop started failing (BadCRC,
+  # hard resets, UDMA_CRC_Error_Count 29) and shut down worker-03's Longhorn disk
+  # and broke reads on nfs-01's Immich disk, with SMART still PASSED and nothing
+  # alerting. Two alerts (labels node, device, disk):
+  #   ProxmoxDiskSmartFailed (critical) - SMART health is not PASSED/OK. UNKNOWN
+  #     (a USB bridge that hides SMART) is logged but does not alert.
+  #   ProxmoxDiskErrorsGrowing (warning, label attribute) - the raw value of
+  #     UDMA_CRC_Error_Count, Reallocated_Sector_Ct, Current_Pending_Sector,
+  #     Offline_Uncorrectable (ATA) or Media and Data Integrity Errors (NVMe)
+  #     is higher than in the previous run. It fires for HOLD_SECONDS (24 h)
+  #     after the last growth, then resolves.
+  # Growth needs the previous values: they are kept in ConfigMap
+  # proxmox-disk-smart-state (key state.json, keyed "<node>/<serial>"), which the
+  # job writes itself and ArgoCD does not manage. A disk seen for the first time
+  # only records its baseline. Deleting the ConfigMap re-baselines every disk.
+  # The token's /nodes/<node>/syslog is 403, so the kernel's ata errors are not
+  # visible here; the CRC counter is the signal for them.
+  #
   # Every run sends the pools that are filling again with an end time
   # KEEP_SECONDS ahead (three runs: one missed run does not resolve and re-fire
   # the alert), and ends what it had firing that no longer holds.
@@ -118,5 +139,130 @@ data:
       echo "WARN: could not list the Proxmox VMs; ProxmoxVMStopped alerts are left as they are"
       active="$(printf '%s' "$active" | jq -c 'map(select(.labels.alertname != "ProxmoxVMStopped"))')"
     fi
-    firing="$(jq -cn --argjson a "$firing" --argjson b "$stopped" '$a + $b')"
+    # --- Physical disks: SMART health and error counters (see the header) -----
+    STATE_CM="${STATE_CM:-proxmox-disk-smart-state}"
+    HOLD_SECONDS="${HOLD_SECONDS:-86400}"
+    ATTRS='["UDMA_CRC_Error_Count","Reallocated_Sector_Ct","Current_Pending_Sector","Offline_Uncorrectable"]'
+    now="$(date +%s)"
+    state_ok=1
+    if cm="$(kubectl -n monitoring get configmap "$STATE_CM" --ignore-not-found -o json 2>&1)"; then
+      if [ -z "$cm" ]; then
+        prev='{}'; echo "INFO: no ConfigMap ${STATE_CM} yet; this run records the baseline"
+      else
+        prev="$(printf '%s' "$cm" | jq -c '(.data["state.json"] // "{}") | (fromjson? // {})')"
+      fi
+    else
+      echo "WARN: could not read ConfigMap ${STATE_CM} (${cm}); counter growth is not checked and the state is not written this run"
+      prev='{}'; state_ok=0
+      # Keep what is firing for growth: it cannot be re-evaluated without the state.
+      keep="$(printf '%s' "$active" | jq -c 'map(select(.labels.alertname == "ProxmoxDiskErrorsGrowing") | {labels, annotations})')"
+      firing="$(jq -cn --argjson a "$firing" --argjson b "$keep" '$a + $b')"
+    fi
+
+    DISK_JQ='
+      def num: tostring | ((capture("^\\s*(?<n>[0-9][0-9,]*)") | .n | gsub(","; "") | tonumber)? // null);
+      $s.data as $d
+      | ($prev[$key] // {}) as $p
+      | ([($d.attributes // [])[] | select(.name as $n | $attrs | index($n))
+          | {key: .name, value: (.raw | num)} | select(.value != null)] | from_entries) as $ata
+      | ((($d.text // "") | capture("Media and Data Integrity Errors:\\s*(?<n>[0-9,]+)")
+          | {Media_and_Data_Integrity_Errors: (.n | gsub(","; "") | tonumber)}) // {}) as $nvme
+      | ($ata + $nvme) as $vals
+      | ($d.health // $disk.health // "UNKNOWN") as $health
+      | (reduce ($vals | to_entries[]) as $e ({};
+          (($p.values // {})[$e.key]) as $old
+          | (($p.grown // {})[$e.key]) as $g
+          | if $old != null and $e.value > $old then
+              .[$e.key] = {from: (if $g != null and ($now - $g.at) < $hold then $g.from else $old end), to: $e.value, at: $now}
+            elif $g != null and ($now - $g.at) < $hold then .[$e.key] = $g
+            else . end)) as $grown
+      | $disk.devpath as $dev
+      | ($disk.model // "unknown model") as $model
+      | {check: "proxmox-storage", node: $node, device: $dev, disk: $id} as $l
+      | ((if ["PASSED", "OK", "UNKNOWN"] | index($health) then [] else
+            [{labels: ($l + {alertname: "ProxmoxDiskSmartFailed", severity: "critical"}),
+              annotations: {
+                summary: "SMART health of \($dev) (\($model), \($id)) on Proxmox host \($node) is \($health).",
+                description: "The drive reports that it is failing. Move what lives on it (VM disks, Longhorn, NFS data) off it and replace it. Proxmox > \($node) > Disks shows the SMART values."}}] end)
+         + [$grown | to_entries[]
+            | {labels: ($l + {alertname: "ProxmoxDiskErrorsGrowing", severity: "warning", attribute: .key}),
+               annotations: {
+                 summary: "\(.key) of \($dev) (\($model), \($id)) on Proxmox host \($node) grew from \(.value.from) to \(.value.to).",
+                 description: ((if .key == "UDMA_CRC_Error_Count" then
+                     "CRC errors come from the SATA link, not the platters: reseat or replace the SATA cable, try another port, check the power connector. On 2026-11-29 a failing link on the WD Red in desktop shut down the Longhorn disk of worker-03 and broke reads on the Immich disk of nfs-01."
+                   else "The drive is losing sectors. Check that its data has a backup, move it off and plan a replacement." end)
+                   + " Fires for \($hold / 3600 | floor) h after the last growth. Proxmox > \($node) > Disks > SMART shows the values.")}}]) as $alerts
+      | {key: $key,
+         entry: {device: $dev, model: $model, health: $health, values: $vals, grown: $grown, seen: $now},
+         alerts: $alerts,
+         line: ((if ($alerts | length) > 0 then "ALERT" else "OK" end)
+           + " node=\($node) device=\($dev) disk=\($id) health=\($health)"
+           + ($vals | to_entries | map(" \(.key)=\(.value)") | join(""))
+           + ($grown | to_entries | map(" \(.key)_grew=\(.value.from)->\(.value.to)") | join("")))}'
+
+    disk_alerts='[]'
+    newstate='{}'
+    # A node or disk that cannot be read keeps its state, and its alerts are not
+    # ended (they run out by themselves after KEEP_SECONDS if it stays unreadable).
+    keep_unread() {
+      # $1 = node, $2 = disk id or "" for the whole node
+      newstate="$(jq -cn --argjson st "$newstate" --argjson p "$prev" --arg n "$1" --arg id "$2" '
+        $st + ($p | with_entries(select(.key | if $id == "" then startswith($n + "/") else . == ($n + "/" + $id) end)))')"
+      active="$(printf '%s' "$active" | jq -c --arg n "$1" --arg id "$2" '
+        map(select((.labels.alertname | startswith("ProxmoxDisk")) and .labels.node == $n
+                   and ($id == "" or .labels.disk == $id) | not))')"
+    }
+    pvenodes="$(curl -sk --max-time 20 -H "Authorization: PVEAPIToken=${TOKEN}" "${PVE_URL}/nodes" || true)"
+    if ! printf '%s' "$pvenodes" | jq -e '.data | type == "array"' >/dev/null 2>&1; then
+      echo "WARN: could not list the Proxmox nodes; disk alerts are left as they are"
+      newstate="$prev"
+      active="$(printf '%s' "$active" | jq -c 'map(select(.labels.alertname | startswith("ProxmoxDisk") | not))')"
+    else
+      for row in $(printf '%s' "$pvenodes" | jq -r '.data[] | "\(.node)/\(.status)"'); do
+        node="${row%/*}"; status="${row#*/}"
+        if [ "$status" != "online" ]; then
+          echo "WARN node=${node} status=${status}: disks not checked"; keep_unread "$node" ""; continue
+        fi
+        list="$(curl -sk --max-time 30 -H "Authorization: PVEAPIToken=${TOKEN}" "${PVE_URL}/nodes/${node}/disks/list" || true)"
+        if ! printf '%s' "$list" | jq -e '.data | type == "array"' >/dev/null 2>&1; then
+          echo "WARN node=${node}: disk list not readable; disks not checked"; keep_unread "$node" ""; continue
+        fi
+        count="$(printf '%s' "$list" | jq '.data | length')"
+        i=0
+        while [ "$i" -lt "$count" ]; do
+          disk="$(printf '%s' "$list" | jq -c --argjson i "$i" '.data[$i]')"
+          i=$((i + 1))
+          dev="$(printf '%s' "$disk" | jq -r '.devpath')"
+          # Identity is the serial: device names can change between boots.
+          id="$(printf '%s' "$disk" | jq -r 'if (.serial // "") == "" then .devpath else .serial end')"
+          smart="$(curl -sk --max-time 60 -G --data-urlencode "disk=${dev}" \
+              -H "Authorization: PVEAPIToken=${TOKEN}" "${PVE_URL}/nodes/${node}/disks/smart" || true)"
+          if ! printf '%s' "$smart" | jq -e '.data | type == "object"' >/dev/null 2>&1; then
+            echo "WARN node=${node} device=${dev} disk=${id}: SMART not readable; its alerts are left as they are"
+            keep_unread "$node" "$id"; continue
+          fi
+          res="$(jq -cn --argjson s "$smart" --argjson disk "$disk" --arg node "$node" --arg id "$id" \
+              --arg key "${node}/${id}" --argjson prev "$prev" --argjson now "$now" \
+              --argjson hold "$HOLD_SECONDS" --argjson attrs "$ATTRS" "$DISK_JQ")"
+          printf '%s' "$res" | jq -r '.line'
+          newstate="$(jq -cn --argjson st "$newstate" --argjson r "$res" '$st + {($r.key): $r.entry}')"
+          disk_alerts="$(jq -cn --argjson a "$disk_alerts" --argjson r "$res" '$a + $r.alerts')"
+        done
+      done
+    fi
+
+    firing="$(jq -cn --argjson a "$firing" --argjson b "$stopped" --argjson c "$disk_alerts" '$a + $b + $c')"
     send "$firing" "$active" || { echo "ERROR: could not post to Alertmanager"; exit 1; }
+
+    # Written after the alerts are sent: if this fails, the next run sees the same
+    # growth again and repeats the alert rather than missing it.
+    if [ "$state_ok" = "1" ]; then
+      jq -n --arg name "$STATE_CM" --argjson st "$newstate" '{
+          apiVersion: "v1", kind: "ConfigMap",
+          metadata: {name: $name, namespace: "monitoring",
+                     labels: {"app.kubernetes.io/managed-by": "proxmox-storage-alert"}},
+          data: {"state.json": ($st | tojson)}}' \
+        | kubectl apply --server-side --field-manager=proxmox-storage-alert --force-conflicts -f - >/dev/null \
+        || { echo "ERROR: could not write ConfigMap ${STATE_CM}"; exit 1; }
+      echo "state_written disks=$(printf '%s' "$newstate" | jq length)"
+    fi

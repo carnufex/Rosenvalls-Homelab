@@ -17,6 +17,7 @@ resources:
   - longhorn-weekly-trend-configmap.yaml
   - longhorn-weekly-trend-cronjob.yaml
   - proxmox-storage-alert-externalsecret.yaml
+  - proxmox-storage-alert-rbac.yaml
   - proxmox-storage-alert-configmap.yaml
   - proxmox-storage-alert-cronjob.yaml
   - talos-fstrim-daemonset.yaml   # weekly fstrim of every node, so the Proxmox thin pools get freed blocks back

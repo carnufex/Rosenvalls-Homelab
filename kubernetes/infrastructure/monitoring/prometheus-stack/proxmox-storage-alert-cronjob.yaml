@@ -7,6 +7,8 @@ spec:
   # Every 30 min. A thin pool can go from ~85% to full in under an hour under
   # load, so we check often enough to leave time to act. The check raises alerts
   # in Alertmanager (the script's header), which tells Slack and Lots once.
+  # It also reads SMART of every host disk; kubectl (HOME=/tmp) keeps the last
+  # counter values in ConfigMap proxmox-disk-smart-state.
   schedule: "*/30 * * * *"
   timeZone: Europe/Stockholm
   concurrencyPolicy: Forbid
@@ -19,6 +21,7 @@ spec:
       template:
         spec:
           restartPolicy: Never
+          serviceAccountName: proxmox-storage-alert
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -37,6 +40,8 @@ spec:
                   value: "85"
                 - name: PVE_URL
                   value: "https://192.168.1.111:8006/api2/json"
+                - name: HOME
+                  value: /tmp
               volumeMounts:
                 - name: script
                   mountPath: /scripts
@@ -44,6 +49,8 @@ spec:
                 - name: proxmox
                   mountPath: /etc/proxmox
                   readOnly: true
+                - name: tmp
+                  mountPath: /tmp
               resources:
                 requests:
                   cpu: 10m
@@ -65,3 +72,6 @@ spec:
             - name: proxmox
               secret:
                 secretName: proxmox-monitoring-token
+            - name: tmp
+              emptyDir:
+                sizeLimit: 16Mi

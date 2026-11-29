@@ -1,0 +1,43 @@
+# The Proxmox check keeps the last SMART counter values of every host disk in
+# ConfigMap proxmox-disk-smart-state (proxmox-storage-alert-configmap.yaml), so
+# it may read and write that one ConfigMap and nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: proxmox-storage-alert
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: proxmox-storage-alert
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+rules:
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: ["proxmox-disk-smart-state"]
+    verbs: ["get", "patch", "update"]
+  # create cannot be limited by name; it is only needed on the first run.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: proxmox-storage-alert
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "-5"
+subjects:
+  - kind: ServiceAccount
+    name: proxmox-storage-alert
+    namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: proxmox-storage-alert

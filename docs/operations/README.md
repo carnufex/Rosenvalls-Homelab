@@ -389,6 +389,47 @@ Debian images, apt's cache and the host's journal.
   exceeds when a PDB blocks it (single-instance CNPG primaries, Longhorn
   instance-manager).
 
+## Proxmox Physical Disk Health (SMART)
+
+The same `CronJob/monitoring/proxmox-storage-alert` reads every physical disk of
+every Proxmox node every 30 minutes (`GET /nodes/<node>/disks/list` and
+`/nodes/<node>/disks/smart`, read-only PVEAuditor token). Added after
+2026-11-29, when the SATA link of the WD Red in `desktop` (`/dev/sdb`) started
+failing (BadCRC, hard link resets) with SMART still `PASSED` and nothing
+alerting — see `incidents/2026-11-29-worker03-wd-red-sata-link.md`.
+
+- `ProxmoxDiskSmartFailed` (critical, labels `node`, `device`, `disk`=serial):
+  SMART health is not `PASSED`/`OK`. `UNKNOWN` (host1's USB disk, whose bridge
+  hides SMART) is logged but does not alert.
+- `ProxmoxDiskErrorsGrowing` (warning, plus label `attribute`): the raw value of
+  `UDMA_CRC_Error_Count`, `Reallocated_Sector_Ct`, `Current_Pending_Sector`,
+  `Offline_Uncorrectable` (ATA) or `Media and Data Integrity Errors` (NVMe) is
+  higher than in the previous run. It keeps firing for 24 h after the last
+  growth (`HOLD_SECONDS`), then resolves. Growing CRC errors mean the cable,
+  port or power connector, not the platters; growing sector counters mean the
+  drive itself is going.
+- Both go through Alertmanager like the storage alerts: `#homelab-alerts` once,
+  repeated while they last, and to Lots.
+- The previous values live in `ConfigMap/monitoring/proxmox-disk-smart-state`
+  (`state.json`, keyed `<node>/<serial>`), written by the job itself through
+  `ServiceAccount/proxmox-storage-alert` (may only touch that ConfigMap) and not
+  managed by ArgoCD. A disk seen for the first time only records a baseline;
+  deleting the ConfigMap re-baselines every disk (the existing CRC count of 29
+  on the WD Red is the baseline from 2026-11-29).
+- Log lines, one per disk:
+  `OK node=desktop device=/dev/sdb disk=WD-WCC4E5HHTR12 health=PASSED ... UDMA_CRC_Error_Count=29`
+  or `ALERT ... UDMA_CRC_Error_Count_grew=28->29`. `WARN node=... ` means a node
+  or disk could not be read; its alerts are then left to run out by themselves.
+  `kubectl -n monitoring logs job/<latest proxmox-storage-alert job>`.
+- The token gets 403 on `/nodes/<node>/syslog`, so the kernel's `ata` errors
+  are not visible from the cluster; the CRC counter is the proxy for them. To
+  see them, `journalctl -k | grep ata` on the host.
+- To test: lower one value in the ConfigMap (for example the WD Red's
+  `UDMA_CRC_Error_Count` to 28), run
+  `kubectl -n monitoring create job --from=cronjob/proxmox-storage-alert smart-test`
+  and expect one `ALERT` line and one `ProxmoxDiskErrorsGrowing`. Clear the
+  disk's `grown` entry and run again to resolve it.
+
 ## Cluster UI
 
 Use Headlamp for live Kubernetes object inspection:
