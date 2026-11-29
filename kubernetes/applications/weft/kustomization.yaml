@@ -8,6 +8,7 @@ resources:
   - previews-rbac.yaml             # change-set previews: Applications in weft-previews only
   - team-rosenvall.yaml            # Team Rosenvall: session namespace weft-rosenvall and its secrets
   - previews-builds.yaml           # PR builds (kaniko) in weft-builds, pull secrets for preview namespaces
+  - team-runtimes.yaml             # secrets for the session namespaces of teams Weft provisions (weft-t-*)
 images:
   - name: registry.rosenvall.se/carnufex/weft
     newTag: sha-a7f1846

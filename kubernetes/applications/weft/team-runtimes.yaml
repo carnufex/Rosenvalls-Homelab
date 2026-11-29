@@ -1,0 +1,41 @@
+# Teams that Weft provisions itself (a platform admin creates them in Weft's admin view, e.g. a demo team): Weft applies an
+# Argo CD Application of carnufex/weft deploy/team-runtime per team (in weft-previews, project weft-teams), which makes the
+# session namespace weft-t-<team> labelled weft.dev/team-runtime=true. The secrets its session pods need arrive here by
+# that label, so a new team needs no commit in this repo. Tearing the team down deletes the Application; Argo CD prunes the
+# namespace. Teams set up by hand (team-rosenvall.yaml, session-namespace.yaml) are not affected.
+apiVersion: external-secrets.io/v1
+kind: ClusterExternalSecret
+metadata: { name: weft-team-registry }
+spec:
+  externalSecretName: weft-registry
+  namespaceSelectors: [{ matchLabels: { weft.dev/team-runtime: "true" } }]
+  refreshTime: 1m
+  externalSecretSpec:
+    refreshInterval: 1h
+    secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+    target:
+      name: weft-registry
+      template:
+        type: kubernetes.io/dockerconfigjson
+        engineVersion: v2
+        data:
+          .dockerconfigjson: |
+            {"auths":{"registry.rosenvall.se":{"username":"homelab","password":"{{ .REGISTRY_PASSWORD }}","auth":"{{ printf "homelab:%s" .REGISTRY_PASSWORD | b64enc }}"}}}
+    data:
+      - secretKey: REGISTRY_PASSWORD
+        remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # existing "registry-password" entry
+---
+apiVersion: external-secrets.io/v1
+kind: ClusterExternalSecret
+metadata: { name: weft-team-anthropic }
+spec:
+  externalSecretName: weft-anthropic
+  namespaceSelectors: [{ matchLabels: { weft.dev/team-runtime: "true" } }]
+  refreshTime: 1m
+  externalSecretSpec:
+    refreshInterval: 1h
+    secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+    target: { name: weft-anthropic }   # agent.runtime.secret of a provisioned team
+    data:
+      - secretKey: api-key
+        remoteRef: { key: WEFT_ANTHROPIC_API_KEY }   # the Claude subscription token Weft moves to CLAUDE_CODE_OAUTH_TOKEN

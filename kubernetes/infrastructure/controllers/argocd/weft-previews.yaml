@@ -17,6 +17,26 @@ spec:
     - { group: "", kind: LimitRange }
     - { group: networking.k8s.io, kind: NetworkPolicy }
 ---
+# The session namespaces of teams Weft provisions (Weft's admin view): one Application per team, of carnufex/weft's
+# deploy/team-runtime chart. Only weft-t-* namespaces, and only what a session namespace has: the namespace itself, the
+# session ServiceAccount, the Weft API's Role and RoleBinding there, and NetworkPolicies.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: weft-teams
+  namespace: argocd
+spec:
+  description: Session namespaces of teams Weft provisions
+  sourceNamespaces: [weft-previews]
+  sourceRepos: ["https://github.com/carnufex/weft.git"]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: "weft-t-*" }]
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+  namespaceResourceWhitelist:
+    - { group: "", kind: ServiceAccount }
+    - { group: rbac.authorization.k8s.io, kind: Role }
+    - { group: rbac.authorization.k8s.io, kind: RoleBinding }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+---
 # Argo CD reads the owner's private repos (preview charts) through the rosenvall-devops GitHub App, which is installed on
 # all of them. Argo CD only reads with it.
 apiVersion: external-secrets.io/v1

@@ -58,6 +58,8 @@ spec:
             # Previews are also public behind Authentik: https://pv-<repo>-<pr>.rosenvall.se (Cloudflare tunnel wildcard,
             # gateway/external, an oauth2-proxy per preview that lets in the team's group weft-<team>).
             - { name: WEFT_PREVIEW_PUBLIC_DOMAIN, value: rosenvall.se }
+            # A team created in the admin view gets its session namespace weft-t-<id> as an Argo CD Application (team-runtimes.yaml).
+            - { name: WEFT_TEAM_RUNTIME, value: argocd }
             - { name: WEFT_PREVIEW_AUTH_ISSUER, value: "https://authentik.rosenvall.se/application/o/weft-previews/" }
             - { name: WEFT_DATA_DIR, value: /app/data }
             - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
