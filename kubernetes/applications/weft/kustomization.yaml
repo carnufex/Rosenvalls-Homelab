@@ -10,5 +10,5 @@ resources:
   - previews-builds.yaml           # PR builds (kaniko) in weft-builds, pull secrets for preview namespaces
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-155ac3c
-    digest: sha256:d5b07a608da47e9491fcf160add9d5462bb6e39ce38f3ebbd277ea5d69c59060
+    newTag: sha-cb1632c
+    digest: sha256:2b936fab136e49d7bfe2aae350d5a4b94b87f1389095d16fc7ff695dc8f472a1
