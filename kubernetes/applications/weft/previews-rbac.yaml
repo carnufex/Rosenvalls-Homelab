@@ -21,3 +21,37 @@ kind: RoleBinding
 metadata: { name: weft-preview-applications, namespace: weft-previews }
 subjects: [{ kind: ServiceAccount, name: weft-api, namespace: weft-system }]
 roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: weft-preview-applications }
+---
+# A closed pull request's preview namespace goes with its Application (Argo CD's CreateNamespace leaves it behind). weft-api
+# may read and delete namespaces, and the admission policy below holds it to preview namespaces only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: weft-preview-namespaces }
+rules:
+  - { apiGroups: [""], resources: ["namespaces"], verbs: ["get", "list", "delete"] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: weft-preview-namespaces }
+subjects: [{ kind: ServiceAccount, name: weft-api, namespace: weft-system }]
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: weft-preview-namespaces }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: weft-api-deletes-preview-namespaces-only }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules: [{ apiGroups: [""], apiVersions: ["v1"], operations: ["DELETE"], resources: ["namespaces"] }]
+  matchConditions:
+    - { name: weft-api, expression: "request.userInfo.username == 'system:serviceaccount:weft-system:weft-api'" }
+  validations:
+    - expression: "oldObject.metadata.name.startsWith('pv-') && has(oldObject.metadata.labels) && 'weft.dev/preview' in oldObject.metadata.labels && oldObject.metadata.labels['weft.dev/preview'] == 'true'"
+      message: "weft-api may delete preview namespaces (pv-*, weft.dev/preview=true) only"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: weft-api-deletes-preview-namespaces-only }
+spec:
+  policyName: weft-api-deletes-preview-namespaces-only
+  validationActions: [Deny]

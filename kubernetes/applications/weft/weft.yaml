@@ -52,6 +52,9 @@ spec:
             # Several teams under /t/<team>/; the team that was here becomes the first one, its data stays in /app/data.
             - { name: WEFT_PLATFORM, value: "1" }
             - { name: WEFT_PREVIEWS, value: argocd }   # "Preview the change": an Application in weft-previews (previews-rbac.yaml)
+            # Pull request previews Weft builds itself (apps with preview.build): kaniko in weft-builds, Argo CD project weft-previews.
+            - { name: WEFT_PREVIEW_REGISTRY, value: registry.rosenvall.se/weft-previews }
+            - { name: WEFT_PREVIEW_DOMAIN, value: rosenvall.local }
             - { name: WEFT_DATA_DIR, value: /app/data }
             - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
             - { name: WEFT_PLATFORM_ADMINS, value: "christopher.rosenvall@gmail.com,group:Weft Admins" }

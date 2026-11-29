@@ -71,6 +71,10 @@ spec:
     kind: ClusterRoleBinding
   - group: external-secrets.io   # weft's pull secret for its preview namespaces (applications/weft/previews-builds.yaml)
     kind: ClusterExternalSecret
+  - group: admissionregistration.k8s.io   # weft-api may delete preview namespaces only (applications/weft/previews-rbac.yaml)
+    kind: ValidatingAdmissionPolicy
+  - group: admissionregistration.k8s.io
+    kind: ValidatingAdmissionPolicyBinding
   namespaceResourceBlacklist:
   - group: argoproj.io
     kind: AppProject
