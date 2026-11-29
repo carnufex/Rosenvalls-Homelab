@@ -1,0 +1,45 @@
+# Weft's pull request previews (kubernetes/applications/weft/previews-*.yaml). Weft creates one Application per preview in
+# weft-previews; this project is the boundary of what those Applications can do: the owner's repos as sources, pv-*
+# namespaces as destinations, no cluster resources but the Namespace, no quotas, limit ranges or network policies.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: weft-previews
+  namespace: argocd
+spec:
+  description: Weft pull request previews
+  sourceNamespaces: [weft-previews]
+  sourceRepos: ["https://github.com/carnufex/*"]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: "pv-*" }]
+  clusterResourceWhitelist: [{ group: "", kind: Namespace }]
+  namespaceResourceBlacklist:
+    - { group: "", kind: ResourceQuota }
+    - { group: "", kind: LimitRange }
+    - { group: networking.k8s.io, kind: NetworkPolicy }
+---
+# Argo CD reads the owner's private repos (preview charts) through the rosenvall-devops GitHub App, which is installed on
+# all of them. Argo CD only reads with it.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: repo-creds-github-carnufex
+  namespace: argocd
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+  target:
+    name: repo-creds-github-carnufex
+    template:
+      metadata: { labels: { argocd.argoproj.io/secret-type: repo-creds } }
+      engineVersion: v2
+      data:
+        type: git
+        url: https://github.com/carnufex
+        githubAppID: "{{ .appId }}"
+        githubAppInstallationID: "134443227"
+        githubAppPrivateKey: "{{ .key }}"
+  data:
+    - secretKey: appId
+      remoteRef: { key: 889236e6-b066-4834-8e34-b452006fb3f5 }   # rosenvall-devops-github-app-id
+    - secretKey: key
+      remoteRef: { key: 11702f2f-0607-4104-8f5e-b452006fd9e2 }   # rosenvall-devops-github-app-private-key

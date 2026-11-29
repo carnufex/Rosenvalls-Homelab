@@ -1,0 +1,65 @@
+# Weft builds each pull request's head in the cluster (kaniko) and pushes it to registry.rosenvall.se, so a new repo needs
+# no CI of its own for previews. Builds run here, as root (kaniko needs it), so this namespace enforces baseline, not
+# restricted. weft-api may run Jobs and keep a short-lived git token Secret here, nothing else.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weft-builds
+  labels: { app.kubernetes.io/part-of: weft, pod-security.kubernetes.io/enforce: baseline }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: weft-builds, namespace: weft-builds }
+rules:
+  - { apiGroups: ["batch"], resources: ["jobs"], verbs: ["get", "list", "watch", "create", "delete"] }
+  - { apiGroups: [""], resources: ["pods"], verbs: ["get", "list", "watch"] }
+  - { apiGroups: [""], resources: ["pods/log"], verbs: ["get"] }
+  - { apiGroups: [""], resources: ["secrets"], verbs: ["create", "delete"] }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: weft-builds, namespace: weft-builds }
+subjects: [{ kind: ServiceAccount, name: weft-api, namespace: weft-system }]
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: weft-builds }
+---
+# kaniko pushes with the registry user (the same entry the pull secrets use).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: weft-registry, namespace: weft-builds }
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+  target:
+    name: weft-registry
+    template:
+      type: kubernetes.io/dockerconfigjson
+      engineVersion: v2
+      data:
+        .dockerconfigjson: |
+          {"auths":{"registry.rosenvall.se":{"username":"homelab","password":"{{ .REGISTRY_PASSWORD }}","auth":"{{ printf "homelab:%s" .REGISTRY_PASSWORD | b64enc }}"}}}
+  data:
+    - secretKey: REGISTRY_PASSWORD
+      remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # existing "registry-password" entry
+---
+# Every preview namespace (Argo CD labels them weft.dev/preview=true) gets the pull secret its chart names.
+apiVersion: external-secrets.io/v1
+kind: ClusterExternalSecret
+metadata: { name: weft-preview-registry }
+spec:
+  externalSecretName: weft-registry
+  namespaceSelectors: [{ matchLabels: { weft.dev/preview: "true" } }]
+  refreshTime: 1m
+  externalSecretSpec:
+    refreshInterval: 1h
+    secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+    target:
+      name: weft-registry
+      template:
+        type: kubernetes.io/dockerconfigjson
+        engineVersion: v2
+        data:
+          .dockerconfigjson: |
+            {"auths":{"registry.rosenvall.se":{"username":"homelab","password":"{{ .REGISTRY_PASSWORD }}","auth":"{{ printf "homelab:%s" .REGISTRY_PASSWORD | b64enc }}"}}}
+    data:
+      - secretKey: REGISTRY_PASSWORD
+        remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }
