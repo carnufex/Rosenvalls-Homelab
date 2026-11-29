@@ -56,6 +56,8 @@ spec:
     server: https://kubernetes.default.svc
   - namespace: weft-previews   # where Weft creates change-set preview Applications (applications/weft/previews-rbac.yaml)
     server: https://kubernetes.default.svc
+  - namespace: weft-rosenvall   # Team Rosenvall's session pods
+    server: https://kubernetes.default.svc
   clusterResourceWhitelist:
   - group: ""
     kind: Namespace

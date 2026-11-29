@@ -58,6 +58,11 @@ spec:
             - { name: AUTHENTIK_URL, value: https://authentik.rosenvall.se }   # the admin view manages team groups weft-<team>
             - name: AUTHENTIK_TOKEN            # service account weft-team-admin: view users, manage group membership, nothing else
               valueFrom: { secretKeyRef: { name: weft-integrations, key: authentik-token, optional: true } }
+            # Git for sessions: the rosenvall-devops GitHub App mints a token per session (its repos; contents, PRs, issues).
+            - name: WEFT_GITHUB_APP_ID
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: github-app-id, optional: true } }
+            - name: WEFT_GITHUB_APP_KEY
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: github-app-key, optional: true } }
             - name: ANTHROPIC_API_KEY           # optional: without it the app runs, agents and stories fail (WeftPrStoryFailing)
               valueFrom: { secretKeyRef: { name: weft-anthropic, key: api-key, optional: true } }
             - name: WEFT_METRICS_TOKEN       # /metrics needs it in proxy mode
