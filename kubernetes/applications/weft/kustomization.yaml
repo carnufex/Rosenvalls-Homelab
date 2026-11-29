@@ -8,5 +8,5 @@ resources:
   - previews-rbac.yaml             # change-set previews: Applications in weft-previews only
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-30c9148
-    digest: sha256:452b763e1f690016c8765d78e36c6fcabb275b2bedb2b6119942235a5282cdeb
+    newTag: sha-6cb16e4
+    digest: sha256:99d42e3e77fee3364d2c0d9f627c1995c2c6b466e83a3f425416035b32b56bcc
