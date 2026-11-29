@@ -36,3 +36,18 @@ spec:
   ingress:
     - from: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: weft-system } } }]
       ports: [{ port: 8080, protocol: TCP }]
+---
+# Egress: agents run with full permissions inside the pod, so the network is the boundary. DNS, the public internet
+# (Anthropic, GitHub, package registries) and only the private destinations listed in agent.runtime.egress.allow:
+# nothing else on the LAN or in the cluster (no Kubernetes API, no other services, no cloud metadata).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: session-agent-egress, namespace: weft-payments }
+spec:
+  podSelector: { matchLabels: { weft.dev/role: agent-session } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+      ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+    - to: [{ ipBlock: { cidr: 0.0.0.0/0, except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8] } }]
+      ports: [{ port: 443, protocol: TCP }, { port: 80, protocol: TCP }, { port: 22, protocol: TCP }]

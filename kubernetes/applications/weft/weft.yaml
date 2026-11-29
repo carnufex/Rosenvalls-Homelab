@@ -49,6 +49,14 @@ spec:
             - { name: WEFT_BOARDS, value: live }
             - { name: WEFT_PUBLIC_URL, value: https://weft.rosenvall.local }   # LAN-only for now (internal gateway)
             - { name: WEFT_AUTH, value: proxy }   # oauth2-proxy or Authentik in front sets X-Auth-Request-User
+            # Several teams under /t/<team>/; the team that was here becomes the first one, its data stays in /app/data.
+            - { name: WEFT_PLATFORM, value: "1" }
+            - { name: WEFT_DATA_DIR, value: /app/data }
+            - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
+            - { name: WEFT_PLATFORM_ADMINS, value: "christopher.rosenvall@gmail.com,group:Weft Admins" }
+            - { name: AUTHENTIK_URL, value: https://authentik.rosenvall.se }   # the admin view manages team groups weft-<team>
+            - name: AUTHENTIK_TOKEN            # service account weft-team-admin: view users, manage group membership, nothing else
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: authentik-token, optional: true } }
             - name: ANTHROPIC_API_KEY           # optional: without it the app runs, agents and stories fail (WeftPrStoryFailing)
               valueFrom: { secretKeyRef: { name: weft-anthropic, key: api-key, optional: true } }
             - name: WEFT_METRICS_TOKEN       # /metrics needs it in proxy mode
@@ -92,6 +100,7 @@ spec:
             - --provider=oidc
             - --oidc-issuer-url=https://authentik.rosenvall.se/application/o/weft/
             - --scope=openid email profile
+            - --oidc-groups-claim=groups   # Authentik's profile scope carries the user's groups: X-Forwarded-Groups for team membership
             - --email-domain=*
             - --insecure-oidc-allow-unverified-email=true   # as update-center: Authentik does not mark emails verified
             - --redirect-url=https://weft.rosenvall.local/oauth2/callback
