@@ -78,6 +78,7 @@ Blueprint-managed groups:
 - `Grafana Viewers`
 - `Kubernetes Admins`
 - `Kubernetes Viewers`
+- `Weft Users` (sign-in to weft.rosenvall.local)
 The default `profile` scope mapping includes a `groups` claim. Headlamp
 Kubernetes RBAC uses the kube-apiserver OIDC group prefix
 `authentik:`, so the read-only ClusterRoleBinding references

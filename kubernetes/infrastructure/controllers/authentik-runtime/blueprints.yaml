@@ -968,6 +968,59 @@ data:
           meta_launch_url: https://mypassion.rosenvall.se/
           provider: !KeyOf mypassion_provider
           policy_engine_mode: any
+  apps-weft.yaml: |
+    version: 1
+    metadata:
+      name: Apps - Weft
+    entries:
+      - id: weft-users-group
+        model: authentik_core.group
+        identifiers:
+          name: Weft Users
+        attrs:
+          name: Weft Users
+          # Declared here, so the list is the whole membership (as Grafana Admins).
+          users:
+            - !Find [authentik_core.user, [username, "christopher.rosenvall@gmail.com"]]
+      - id: weft_provider
+        model: authentik_providers_oauth2.oauth2provider
+        identifiers:
+          name: weft.rosenvall.se
+        attrs:
+          authorization_flow: !Find [authentik_flows.flow, [slug, "default-provider-authorization-implicit-consent"]]
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, "default-provider-invalidation-flow"]]
+          client_type: confidential
+          redirect_uris:
+            - url: https://weft.rosenvall.local/oauth2/callback
+              matching_mode: strict
+          client_id: !Env WEFT_CLIENT_ID
+          client_secret: !Env WEFT_CLIENT_SECRET
+          access_code_validity: minutes=1
+          access_token_validity: hours=1
+          refresh_token_validity: days=30
+          sub_mode: hashed_user_id
+          # preferred_username (the profile scope) is the one header Weft trusts: keep "users may change username" off.
+          property_mappings:
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'openid'"]]
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'profile'"]]
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'email'"]]
+      - id: weft_application
+        model: authentik_core.application
+        identifiers:
+          slug: weft
+        attrs:
+          name: Weft
+          group: Development
+          provider: !KeyOf weft_provider
+          meta_launch_url: https://weft.rosenvall.local/
+          policy_engine_mode: any
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf weft_application
+          group: !KeyOf weft-users-group
+        attrs:
+          order: 1
   apps-plex.yaml: |
     version: 1
     metadata:

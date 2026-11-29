@@ -48,6 +48,12 @@ spec:
     server: https://kubernetes.default.svc
   - namespace: mypassion
     server: https://kubernetes.default.svc
+  - namespace: weft
+    server: https://kubernetes.default.svc
+  - namespace: weft-system
+    server: https://kubernetes.default.svc
+  - namespace: weft-payments
+    server: https://kubernetes.default.svc
   clusterResourceWhitelist:
   - group: ""
     kind: Namespace

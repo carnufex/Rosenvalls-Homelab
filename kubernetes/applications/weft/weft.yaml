@@ -1,0 +1,170 @@
+# Weft in a cluster: one API pod with a data volume. Secrets come from
+# External Secrets (Bitwarden) in the homelab; here they are referenced only.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: weft-system
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: weft-data, namespace: weft-system }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 20Gi } }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: weft-api
+  namespace: weft-system
+  labels: { app.kubernetes.io/name: weft-api }
+spec:
+  replicas: 1                      # sessions live in this process; one replica until pod-per-session
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app.kubernetes.io/name: weft-api } }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: weft-api }
+    spec:
+      serviceAccountName: weft-api            # may manage session pods in team namespaces (Role there)
+      # Only the api container gets the ServiceAccount token (it runs kubectl for session pods); the auth sidecar does not.
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, fsGroup: 0 }
+      containers:
+        - name: api
+          image: registry.rosenvall.se/carnufex/weft:0.2.0
+          ports: [{ name: app, containerPort: 8787 }]   # loopback only (WEFT_HOST); all traffic enters through the auth sidecar
+          env:
+            - { name: WEFT_HOST, value: 127.0.0.1 }
+            - { name: WEFT_AUTH_HEADER, value: x-forwarded-preferred-username }   # the one header oauth2-proxy sets and strips
+            - { name: WEFT_RUNNER, value: kube }         # agents in their own pods; never in this process
+            - { name: WEFT_SESSION_IMAGE, value: registry.rosenvall.se/carnufex/weft:sha-b25833b@sha256:9cbba28387dd1a355edc1e3cc07633b3ffc9970977f9f053fe8cc8f0f8b1b517 }
+            - name: WEFT_CI_TOKEN
+              valueFrom: { secretKeyRef: { name: weft-secrets, key: ci-token } }
+            - { name: WEFT_MODEL, value: haiku }
+            - { name: WEFT_STORY_MODEL, value: sonnet }
+            - { name: WEFT_IDLE_MINUTES, value: "30" }
+            - { name: WEFT_BOARDS, value: live }
+            - { name: WEFT_PUBLIC_URL, value: https://weft.rosenvall.local }   # LAN-only for now (internal gateway)
+            - { name: WEFT_AUTH, value: proxy }   # oauth2-proxy or Authentik in front sets X-Auth-Request-User
+            - name: ANTHROPIC_API_KEY           # optional: without it the app runs, agents and stories fail (WeftPrStoryFailing)
+              valueFrom: { secretKeyRef: { name: weft-anthropic, key: api-key, optional: true } }
+            - name: WEFT_METRICS_TOKEN       # /metrics needs it in proxy mode
+              valueFrom: { secretKeyRef: { name: weft-secrets, key: metrics-token } }
+            # Integrations live in their own secret (weft-integrations) so one that is not set up yet never stops the API
+            # from starting. Without a webhook secret every PR webhook is answered 401 (alert WeftWebhookRejected).
+            - name: GITHUB_TOKEN               # posts PR story comments and statuses, reads GitHub boards
+              valueFrom: { secretKeyRef: { name: weft-github, key: token, optional: true } }
+            - name: AZURE_DEVOPS_TOKEN         # the same for Azure Repos and Boards
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: azure-devops-token, optional: true } }
+            - name: WEFT_GITHUB_WEBHOOK_SECRET # HMAC secret of the GitHub webhook (pull_request events)
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: github-webhook-secret, optional: true } }
+            - name: WEFT_ADO_WEBHOOK_SECRET    # basic-auth password of the Azure DevOps service hook
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: ado-webhook-secret, optional: true } }
+          # The app listens on loopback only, where the kubelet cannot reach it, and a named port resolves only within this
+          # container (found on a kind run: "port http not found", the pod never became Ready). So the probes run inside it.
+          readinessProbe:
+            exec: { command: [node, -e, "fetch('http://127.0.0.1:8787/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"] }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            exec: { command: [node, -e, "fetch('http://127.0.0.1:8787/healthz').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"] }
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "4", memory: 6Gi }
+          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          volumeMounts:
+            - { name: data, mountPath: /app/data }
+            - { name: sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+        # Sign-in: oauth2-proxy against Authentik (OIDC client "weft"). It sets X-Forwarded-Preferred-Username on every
+        # request it passes on and strips a copy sent by the client. Webhooks and CI authenticate themselves (signature,
+        # bearer token) and /metrics needs the scrape token, so those exact routes skip sign-in.
+        - name: auth
+          image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.1@sha256:39f08531587045a5443db43299bf8495696c99ed8d0e1fdcbe60534f7c02ce14
+          args:
+            - --http-address=0.0.0.0:4180
+            - --upstream=http://127.0.0.1:8787
+            - --provider=oidc
+            - --oidc-issuer-url=https://authentik.rosenvall.se/application/o/weft/
+            - --scope=openid email profile
+            - --email-domain=*
+            - --insecure-oidc-allow-unverified-email=true   # as update-center: Authentik does not mark emails verified
+            - --redirect-url=https://weft.rosenvall.local/oauth2/callback
+            - --cookie-secure=true
+            - --cookie-samesite=lax
+            - --reverse-proxy=true
+            - --skip-provider-button=true
+            - --skip-auth-route=POST=^/api/webhooks/(github|azure-devops)$
+            - --skip-auth-route=POST=^/api/ci/[a-z0-9-]+$
+            - --skip-auth-route=POST=^/api/e2e-reports$
+            - --skip-auth-route=GET=^/api/e2e-scenarios/[A-Za-z0-9._-]+/[0-9]+$
+            - --skip-auth-route=GET=^/healthz$
+            - --skip-auth-route=GET=^/metrics$
+            - --skip-auth-route=GET=^/docs/RUNBOOK\.md$
+          env:
+            - name: OAUTH2_PROXY_CLIENT_ID
+              valueFrom: { secretKeyRef: { name: weft-oauth, key: client-id } }
+            - name: OAUTH2_PROXY_CLIENT_SECRET
+              valueFrom: { secretKeyRef: { name: weft-oauth, key: client-secret } }
+            - name: OAUTH2_PROXY_COOKIE_SECRET
+              valueFrom: { secretKeyRef: { name: weft-oauth, key: cookie-secret } }
+          ports: [{ name: http, containerPort: 4180 }]
+          readinessProbe: { httpGet: { path: /ping, port: http }, periodSeconds: 10 }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 500m, memory: 128Mi }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: { drop: ["ALL"] } }
+      volumes:
+        - { name: data, persistentVolumeClaim: { claimName: weft-data } }
+        - name: sa-token
+          projected:
+            sources:
+              - serviceAccountToken: { path: token, expirationSeconds: 3600 }
+              - configMap: { name: kube-root-ca.crt, items: [{ key: ca.crt, path: ca.crt }] }
+              - downwardAPI: { items: [{ path: namespace, fieldRef: { fieldPath: metadata.namespace } }] }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: weft-api, namespace: weft-system }
+imagePullSecrets: [{ name: weft-registry }]   # registry.rosenvall.se needs auth to pull (homelab-secrets.yaml)
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: weft-api
+  namespace: weft-system
+  labels: { app.kubernetes.io/name: weft-api }
+spec:
+  selector: { app.kubernetes.io/name: weft-api }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: weft, namespace: weft-system }
+spec:
+  # LAN-only: the internal gateway serves *.rosenvall.local. Going public = hostname weft.rosenvall.se, gateway external,
+  # WEFT_PUBLIC_URL, --redirect-url and the blueprint redirect URI (and GitHub webhooks need a public host).
+  hostnames: [weft.rosenvall.local]
+  parentRefs:
+    - { group: gateway.networking.k8s.io, kind: Gateway, name: internal, namespace: gateway, sectionName: https }
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ group: "", kind: Service, name: weft-api, port: 80 }]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: weft-api
+  namespace: weft-system
+spec:
+  selector: { matchLabels: { app.kubernetes.io/name: weft-api } }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      authorization: { type: Bearer, credentials: { name: weft-secrets, key: metrics-token } }
