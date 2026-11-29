@@ -9,5 +9,5 @@ resources:
   - team-rosenvall.yaml            # Team Rosenvall: session namespace weft-rosenvall and its secrets
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-0bfe735
-    digest: sha256:9f635b2252fe1fb1ef27455d8c020e2535d45d9bba0aeb7a2f852ba7cd3abc94
+    newTag: sha-e7ab61d
+    digest: sha256:71acc2d66d27d0d73a6b7456c5bdb2b303c1c22720c379d419bb1260c81cf3f7
