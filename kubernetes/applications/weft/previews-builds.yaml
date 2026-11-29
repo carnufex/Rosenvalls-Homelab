@@ -41,6 +41,31 @@ spec:
     - secretKey: REGISTRY_PASSWORD
       remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # existing "registry-password" entry
 ---
+# Every preview namespace also gets the Authentik client of its public entry (pv-<repo>-<pr>.rosenvall.se, oauth2-proxy
+# from weft deploy/preview-auth; Authentik blueprint apps-weft-previews.yaml).
+apiVersion: external-secrets.io/v1
+kind: ClusterExternalSecret
+metadata: { name: weft-preview-auth }
+spec:
+  externalSecretName: weft-preview-auth
+  namespaceSelectors: [{ matchLabels: { weft.dev/preview: "true" } }]
+  refreshTime: 1m
+  externalSecretSpec:
+    refreshInterval: 1h
+    secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+    target:
+      name: weft-preview-auth
+      template:
+        engineVersion: v2
+        data:
+          client-id: "{{ .CLIENT_ID }}"
+          client-secret: "{{ .CLIENT_SECRET }}"
+          cookie-secret: "{{ .COOKIE_SECRET }}"
+    data:
+      - { secretKey: CLIENT_ID, remoteRef: { key: weft-previews-oauth2-client-id } }
+      - { secretKey: CLIENT_SECRET, remoteRef: { key: weft-previews-oauth2-client-secret } }
+      - { secretKey: COOKIE_SECRET, remoteRef: { key: weft-previews-oauth2-cookie-secret } }
+---
 # Every preview namespace (Argo CD labels them weft.dev/preview=true) gets the pull secret its chart names.
 apiVersion: external-secrets.io/v1
 kind: ClusterExternalSecret

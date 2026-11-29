@@ -55,6 +55,10 @@ spec:
             # Pull request previews Weft builds itself (apps with preview.build): kaniko in weft-builds, Argo CD project weft-previews.
             - { name: WEFT_PREVIEW_REGISTRY, value: registry.rosenvall.se/weft-previews }
             - { name: WEFT_PREVIEW_DOMAIN, value: rosenvall.local }
+            # Previews are also public behind Authentik: https://pv-<repo>-<pr>.rosenvall.se (Cloudflare tunnel wildcard,
+            # gateway/external, an oauth2-proxy per preview that lets in the team's group weft-<team>).
+            - { name: WEFT_PREVIEW_PUBLIC_DOMAIN, value: rosenvall.se }
+            - { name: WEFT_PREVIEW_AUTH_ISSUER, value: "https://authentik.rosenvall.se/application/o/weft-previews/" }
             - { name: WEFT_DATA_DIR, value: /app/data }
             - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
             - { name: WEFT_PLATFORM_ADMINS, value: "christopher.rosenvall@gmail.com,group:Weft Admins" }

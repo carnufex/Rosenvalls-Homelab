@@ -1022,6 +1022,45 @@ data:
           group: !KeyOf weft-users-group
         attrs:
           order: 1
+  apps-weft-previews.yaml: |
+    version: 1
+    metadata:
+      name: Apps - Weft pull request previews
+    entries:
+      # One client for every preview (pv-<repo>-<pr>.rosenvall.se): a regex redirect URI. Each preview's oauth2-proxy
+      # (weft deploy/preview-auth) lets in only the team's group (weft-<team>), from the groups claim of the profile scope.
+      - id: weft_previews_provider
+        model: authentik_providers_oauth2.oauth2provider
+        identifiers:
+          name: rosenvall.se/weft-previews
+        attrs:
+          authorization_flow: !Find [authentik_flows.flow, [slug, "default-provider-authorization-implicit-consent"]]
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, "authentik Self-signed Certificate"]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, "default-provider-invalidation-flow"]]
+          client_type: confidential
+          redirect_uris:
+            - url: "^https://pv-[a-z0-9-]+\\.rosenvall\\.se/oauth2/callback$"
+              matching_mode: regex
+          client_id: !Env WEFT_PREVIEWS_CLIENT_ID
+          client_secret: !Env WEFT_PREVIEWS_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          access_code_validity: minutes=1
+          access_token_validity: hours=1
+          refresh_token_validity: days=30
+          sub_mode: hashed_user_id
+          property_mappings:
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'openid'"]]
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'profile'"]]
+            - !Find [authentik_core.propertymapping, [name, "authentik default OAuth Mapping: OpenID 'email'"]]
+      - id: weft_previews_application
+        model: authentik_core.application
+        identifiers:
+          slug: weft-previews
+        attrs:
+          name: Weft previews
+          group: Development
+          provider: !KeyOf weft_previews_provider
+          policy_engine_mode: any
   apps-plex.yaml: |
     version: 1
     metadata:
