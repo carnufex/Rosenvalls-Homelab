@@ -992,6 +992,8 @@ data:
           invalidation_flow: !Find [authentik_flows.flow, [slug, "default-provider-invalidation-flow"]]
           client_type: confidential
           redirect_uris:
+            - url: https://weft.rosenvall.se/oauth2/callback
+              matching_mode: strict
             - url: https://weft.rosenvall.local/oauth2/callback
               matching_mode: strict
           client_id: !Env WEFT_CLIENT_ID
@@ -1014,7 +1016,7 @@ data:
           name: Weft
           group: Development
           provider: !KeyOf weft_provider
-          meta_launch_url: https://weft.rosenvall.local/
+          meta_launch_url: https://weft.rosenvall.se/
           policy_engine_mode: any
       - model: authentik_policies.policybinding
         identifiers:

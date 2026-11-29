@@ -47,7 +47,7 @@ spec:
             - { name: WEFT_STORY_MODEL, value: sonnet }
             - { name: WEFT_IDLE_MINUTES, value: "30" }
             - { name: WEFT_BOARDS, value: live }
-            - { name: WEFT_PUBLIC_URL, value: https://weft.rosenvall.local }   # LAN-only for now (internal gateway)
+            - { name: WEFT_PUBLIC_URL, value: https://weft.rosenvall.se }   # links Weft writes (PR comments, boards); also on the LAN as weft.rosenvall.local
             - { name: WEFT_AUTH, value: proxy }   # oauth2-proxy or Authentik in front sets X-Auth-Request-User
             # Several teams under /t/<team>/; the team that was here becomes the first one, its data stays in /app/data.
             - { name: WEFT_PLATFORM, value: "1" }
@@ -116,7 +116,10 @@ spec:
             - --oidc-groups-claim=groups   # Authentik's profile scope carries the user's groups: X-Forwarded-Groups for team membership
             - --email-domain=*
             - --insecure-oidc-allow-unverified-email=true   # as update-center: Authentik does not mark emails verified
-            - --redirect-url=https://weft.rosenvall.local/oauth2/callback
+            # Relative: the callback is on the host the request came in on (weft.rosenvall.se or weft.rosenvall.local);
+            # both are redirect URIs of the Authentik client (blueprint apps-weft.yaml).
+            - --redirect-url=/oauth2/callback
+            - --whitelist-domain=weft.rosenvall.se,weft.rosenvall.local
             - --cookie-secure=true
             - --cookie-samesite=lax
             - --reverse-proxy=true
@@ -169,11 +172,24 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata: { name: weft, namespace: weft-system }
 spec:
-  # LAN-only: the internal gateway serves *.rosenvall.local. Going public = hostname weft.rosenvall.se, gateway external,
-  # WEFT_PUBLIC_URL, --redirect-url and the blueprint redirect URI (and GitHub webhooks need a public host).
+  # The LAN entry: the internal gateway serves *.rosenvall.local. The public one is HTTPRoute weft-public below.
   hostnames: [weft.rosenvall.local]
   parentRefs:
     - { group: gateway.networking.k8s.io, kind: Gateway, name: internal, namespace: gateway, sectionName: https }
+  rules:
+    - matches: [{ path: { type: PathPrefix, value: / } }]
+      backendRefs: [{ group: "", kind: Service, name: weft-api, port: 80 }]
+---
+# The public entry: the Cloudflare tunnel's *.rosenvall.se wildcard reaches gateway/external. Everything goes through the
+# pod's oauth2-proxy (Authentik, group Weft Users); the paths it lets through without sign-in check their own tokens in
+# Weft (metrics: WEFT_METRICS_TOKEN; CI and e2e: WEFT_CI_TOKEN; webhooks: their signature).
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: weft-public, namespace: weft-system }
+spec:
+  hostnames: [weft.rosenvall.se]
+  parentRefs:
+    - { group: gateway.networking.k8s.io, kind: Gateway, name: external, namespace: gateway, sectionName: https }
   rules:
     - matches: [{ path: { type: PathPrefix, value: / } }]
       backendRefs: [{ group: "", kind: Service, name: weft-api, port: 80 }]
