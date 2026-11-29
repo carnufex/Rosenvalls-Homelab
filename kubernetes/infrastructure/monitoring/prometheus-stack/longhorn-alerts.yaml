@@ -26,6 +26,17 @@ spec:
           annotations:
             summary: "Longhorn volume faulted"
             description: "Volume {{ $labels.volume }} is faulted — no usable replica. Data may be at risk."
+        # A disk whose filesystem died (e.g. XFS shut down after host I/O errors) never shows up
+        # as a degraded volume while its volumes are detached, and the engine image stays
+        # "deploying" on that node. See docs/operations/incidents/2026-11-29-worker03-wd-red-sata-link.md.
+        - alert: LonghornDiskNotReady
+          expr: longhorn_disk_status{condition="ready"} == 0
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Longhorn disk not ready"
+            description: "Longhorn disk {{ $labels.disk }} on node {{ $labels.node }} is not ready ({{ $labels.condition_reason }}). Volumes cannot attach on that node and its replicas are lost. Check `talosctl -n <node-ip> dmesg` for I/O errors and the Proxmox host's `dmesg` for SATA link resets."
         - alert: LonghornNodeStorageLow
           expr: >-
             (longhorn_node_storage_usage_bytes / longhorn_node_storage_capacity_bytes) > 0.85
