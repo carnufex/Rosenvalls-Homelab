@@ -7,5 +7,5 @@ resources:
   - homelab-secrets.yaml
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-c97e7b8
-    digest: sha256:c383950db00b727a9d3e801b1fe38a394416b03508e8567f4e247c11d14d1905
+    newTag: sha-9d53b20
+    digest: sha256:1023984645920461652a7d2226f4f53422ed7f8cd825e3b20eef58ed33d208ae
