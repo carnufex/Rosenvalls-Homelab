@@ -53,6 +53,8 @@ configs:
         id: authentik
   params:
     server.insecure: true
+    # Weft creates change-set preview Applications in weft-previews (kubernetes/applications/weft/previews-rbac.yaml).
+    application.namespaces: weft-previews
   rbac:
     create: true
     policy.csv: |

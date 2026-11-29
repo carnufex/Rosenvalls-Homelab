@@ -51,6 +51,7 @@ spec:
             - { name: WEFT_AUTH, value: proxy }   # oauth2-proxy or Authentik in front sets X-Auth-Request-User
             # Several teams under /t/<team>/; the team that was here becomes the first one, its data stays in /app/data.
             - { name: WEFT_PLATFORM, value: "1" }
+            - { name: WEFT_PREVIEWS, value: argocd }   # "Preview the change": an Application in weft-previews (previews-rbac.yaml)
             - { name: WEFT_DATA_DIR, value: /app/data }
             - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
             - { name: WEFT_PLATFORM_ADMINS, value: "christopher.rosenvall@gmail.com,group:Weft Admins" }
