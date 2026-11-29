@@ -122,3 +122,13 @@ The kube-apiserver command should include:
 - `--oidc-issuer-url=https://authentik.rosenvall.se/application/o/headlamp/`
 - `--oidc-client-id=headlamp`
 - `--oidc-groups-prefix=authentik:`
+
+## Adding a blueprint that reads a new secret
+
+A blueprint with `!Env NEW_VAR` needs the variable in `authentik-blueprint-secrets` (external-secret-blueprints.yaml) **and a
+restart of the worker**: it reads that secret through `envFrom` only when it starts, so until then the blueprint applies
+without the value and the provider does not appear (an OIDC issuer URL answers 404).
+
+```powershell
+kubectl -n authentik rollout restart deploy/authentik-worker
+```
