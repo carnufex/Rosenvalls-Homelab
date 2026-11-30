@@ -64,6 +64,11 @@ spec:
             # A team created in the admin view gets its session namespace weft-t-<id> as an Argo CD Application (team-runtimes.yaml).
             - { name: WEFT_TEAM_RUNTIME, value: argocd }
             - { name: WEFT_PREVIEW_AUTH_ISSUER, value: "https://authentik.rosenvall.se/application/o/weft-previews/" }
+            # The e2e agent against each healthy PR preview (teams with onPullRequest.e2e): a Job in weft-builds with the
+            # weft-e2e image of this Weft's own commit (no tag here: Weft adds :sha-<its revision>; CI publishes both).
+            # Anthropic key: Secret weft-e2e there (previews-builds.yaml), pulled with weft-registry.
+            - { name: WEFT_E2E_IMAGE, value: registry.rosenvall.se/carnufex/weft-e2e }
+            - { name: WEFT_E2E_PULL_SECRET, value: weft-registry }
             - { name: WEFT_DATA_DIR, value: /app/data }
             - { name: WEFT_AUTH_GROUPS_HEADER, value: x-forwarded-groups }   # oauth2-proxy sets it from the OIDC groups claim and strips a client copy
             - { name: WEFT_PLATFORM_ADMINS, value: "christopher.rosenvall@gmail.com,group:Weft Admins" }
