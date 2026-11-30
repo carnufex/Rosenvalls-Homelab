@@ -1062,6 +1062,15 @@ data:
           group: Development
           provider: !KeyOf weft_previews_provider
           policy_engine_mode: any
+      # Only Weft's people sign in at all (Weft adds every team member to the group); each preview's oauth2-proxy then lets
+      # in only its team (--allowed-group). Before, any Authentik account, a self-enrolled one too, got through the first
+      # gate (Weft security review 7, #14).
+      - model: authentik_policies.policybinding
+        identifiers:
+          target: !KeyOf weft_previews_application
+          group: !Find [authentik_core.group, [name, "Weft Users"]]
+        attrs:
+          order: 1
   apps-plex.yaml: |
     version: 1
     metadata:
