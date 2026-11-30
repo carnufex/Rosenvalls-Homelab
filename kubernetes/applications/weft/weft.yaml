@@ -209,6 +209,7 @@ kind: ServiceMonitor
 metadata:
   name: weft-api
   namespace: weft-system
+  labels: { release: kube-prometheus-stack }   # what this Prometheus selects; without it Weft was never scraped
 spec:
   selector: { matchLabels: { app.kubernetes.io/name: weft-api } }
   endpoints:

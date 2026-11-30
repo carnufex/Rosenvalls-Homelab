@@ -1,0 +1,64 @@
+# Weft's alerts for every team on the platform (by team), from Weft's own rule set (weft compile writes one per team as
+# platform/<team>/alerts.yaml; this is that set made team-agnostic, so a new team needs no change here). Each alert links
+# its RUNBOOK entry (served by Weft at /docs/RUNBOOK.md without sign-in). Alertmanager's default route sends them to Slack.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: weft
+  namespace: weft-system
+  labels: { release: kube-prometheus-stack, app.kubernetes.io/part-of: weft }
+spec:
+  groups:
+    - name: weft
+      rules:
+        - alert: WeftDown
+          expr: absent(up{namespace="weft-system", service="weft-api"} == 1)
+          for: 10m
+          labels: { severity: critical }
+          annotations:
+            summary: "Weft's API has not been scraped for 10 minutes (down, or its /metrics is broken)"
+            runbook: "kubectl -n weft-system get pods,events; kubectl -n weft-system logs deploy/weft-api -c api --tail=100"
+        - alert: WeftSessionStuck
+          expr: max by (team, session_id, repo) (time() - weft_session_last_event_timestamp_seconds) > 1800
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftsessionstuck"
+            summary: "Session {{ $labels.session_id }} of {{ $labels.team }} on {{ $labels.repo }} has had no event for 30 min"
+        - alert: WeftApiErrors
+          expr: sum by (team) (rate(weft_http_requests_total{status=~"5.."}[10m])) / clamp_min(sum by (team) (rate(weft_http_requests_total[10m])), 0.001) > 0.05
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftapierrors"
+            summary: "Over 5% of Weft API requests of {{ $labels.team }} fail with 5xx"
+        - alert: WeftBudgetNearlyUsed
+          expr: weft_team_spend_today_usd > 0.8 * weft_team_daily_budget_usd
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftbudgetnearlyused"
+            summary: "{{ $labels.team }} has used over 80% of today's agent budget; new sessions are refused at 100%"
+        - alert: WeftClusterFull
+          expr: sum by (team) (increase(weft_session_pods_unschedulable_total[30m])) > 0
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftclusterfull"
+            summary: "Sessions of {{ $labels.team }} could not start: the cluster has no room for their pods"
+        - alert: WeftGuardrailBlockStorm
+          expr: sum by (team, session_id) (increase(weft_hook_decisions_total{decision="block"}[10m])) > 10
+          labels: { severity: info }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftguardrailblockstorm"
+            summary: "Session {{ $labels.session_id }} of {{ $labels.team }} keeps hitting guardrails; the agent may be looping"
+        - alert: WeftPrPreviewFailing
+          expr: sum by (team) (increase(weft_pr_previews_total{result=~"build_failed|pr_degraded|pr_step_failed|poll_failed"}[1h])) >= 3
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprpreviewfailing"
+            summary: "Pull request previews of {{ $labels.team }} fail to build or deploy"
+        - alert: WeftPrStoryFailing
+          expr: sum by (team) (increase(weft_pr_stories_total{result="failed"}[1h])) >= 3
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprstoryfailing"
+            summary: "3 or more PR change stories of {{ $labels.team }} failed in an hour"
