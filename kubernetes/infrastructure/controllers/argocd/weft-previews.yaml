@@ -84,3 +84,18 @@ spec:
       remoteRef: { key: 889236e6-b066-4834-8e34-b452006fb3f5 }   # rosenvall-devops-github-app-id
     - secretKey: key
       remoteRef: { key: 11702f2f-0607-4104-8f5e-b452006fd9e2 }   # rosenvall-devops-github-app-private-key
+---
+# Weft preview namespaces: DNS only, unless Weft's preview-auth chart opens more (its CiliumNetworkPolicy). The label is
+# enforced on every pv-* namespace by kubernetes/applications/weft/previews-network.yaml (Weft security review 7, #9).
+apiVersion: cilium.io/v2
+kind: CiliumClusterwideNetworkPolicy
+metadata: { name: weft-previews-floor }
+spec:
+  endpointSelector:
+    matchLabels: { "k8s:io.cilium.k8s.namespace.labels.weft.dev/preview": "true" }
+  ingress:
+    - fromEntities: [host]   # the kubelet's probes; with an ingress rule present, everything else in is denied
+  egress:
+    - toEndpoints:
+        - matchLabels: { "k8s:io.kubernetes.pod.namespace": kube-system, "k8s:k8s-app": kube-dns }
+      toPorts: [{ ports: [{ port: "53", protocol: UDP }, { port: "53", protocol: TCP }] }]

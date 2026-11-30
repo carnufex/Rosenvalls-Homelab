@@ -1,22 +1,11 @@
 # Preview namespaces (pv-*) run the chart at a pull request's head (Weft security review 7, #9). Each gets its network
-# boundary from Weft's own chart (deploy/preview-auth: its namespace, the gateways, DNS, the public internet). This is the
-# floor under it: every pod in a preview namespace may resolve names and nothing else, so a pv-* namespace a PR's chart
+# boundary from Weft's own chart (deploy/preview-auth: its namespace, the gateways, DNS, the public internet). The floor under it
+# (weft-previews-floor in argocd/weft-previews.yaml): every pod in a preview namespace may resolve names and nothing else, so a pv-* namespace a PR's chart
 # makes for itself (the AppProject allows Namespaces) gets no network at all. The admission policy makes sure every pv-*
 # namespace carries the label this policy selects on.
 # Debug drops: hubble observe -n <pv-namespace> --verdict DROPPED
-apiVersion: cilium.io/v2
-kind: CiliumClusterwideNetworkPolicy
-metadata: { name: weft-previews-floor }
-spec:
-  endpointSelector:
-    matchLabels: { "k8s:io.cilium.k8s.namespace.labels.weft.dev/preview": "true" }
-  ingress:
-    - fromEntities: [host]   # the kubelet's probes; with an ingress rule present, everything else in is denied
-  egress:
-    - toEndpoints:
-        - matchLabels: { "k8s:io.kubernetes.pod.namespace": kube-system, "k8s:k8s-app": kube-dns }
-      toPorts: [{ ports: [{ port: "53", protocol: UDP }, { port: "53", protocol: TCP }] }]
----
+# The CiliumClusterwideNetworkPolicy itself is infrastructure (argocd/weft-previews.yaml): the applications project does
+# not deploy cluster-wide network policy.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata: { name: weft-preview-namespaces-labelled }
