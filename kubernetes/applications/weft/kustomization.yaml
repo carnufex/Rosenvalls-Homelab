@@ -11,5 +11,5 @@ resources:
   - team-runtimes.yaml             # secrets for the session namespaces of teams Weft provisions (weft-t-*)
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-6bc50bd
-    digest: sha256:8eddb3dc1de9fb35cbb72da5eec41a3096825d5bc2d3a56eaf44fb4831bb094d
+    newTag: sha-e54749e
+    digest: sha256:4f7013a103120d3658b9df08b7b4e23e7e8ef7356b769ee23d0a0c699f5fbd85
