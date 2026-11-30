@@ -979,9 +979,8 @@ data:
           name: Weft Users
         attrs:
           name: Weft Users
-          # Declared here, so the list is the whole membership (as Grafana Admins).
-          users:
-            - !Find [authentik_core.user, [username, "christopher.rosenvall@gmail.com"]]
+          # The group only: its people are added by Weft's admin view (a new team's members, e.g. the demo account), and a
+          # list here would take them out again whenever the blueprint is applied.
       - id: weft_provider
         model: authentik_providers_oauth2.oauth2provider
         identifiers:
