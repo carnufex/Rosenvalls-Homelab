@@ -19,3 +19,7 @@ spec:
     - name: https
       port: 443
       targetPort: https
+    # Read-only weft-previews/* without credentials (previews-readonly.yaml).
+    - name: previews
+      port: 5443
+      targetPort: previews

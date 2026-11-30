@@ -54,6 +54,9 @@ spec:
             - { name: WEFT_PREVIEWS, value: argocd }   # "Preview the change": an Application in weft-previews (previews-rbac.yaml)
             # Pull request previews Weft builds itself (apps with preview.build): kaniko in weft-builds, Argo CD project weft-previews.
             - { name: WEFT_PREVIEW_REGISTRY, value: registry.rosenvall.se/weft-previews }
+            # Previews pull from the registry's read-only weft-previews/* path, so their namespaces hold no registry credentials
+            # (registry/previews-readonly.yaml; Weft security review 7, #8).
+            - { name: WEFT_PREVIEW_PULL_REGISTRY, value: "registry.rosenvall.se:5443/weft-previews" }
             - { name: WEFT_PREVIEW_DOMAIN, value: rosenvall.local }
             # Previews are also public behind Authentik: https://pv-<repo>-<pr>.rosenvall.se (Cloudflare tunnel wildcard,
             # gateway/external, an oauth2-proxy per preview that lets in the team's group weft-<team>).

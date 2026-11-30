@@ -85,7 +85,31 @@ spec:
               memory: 256Mi
             limits:
               memory: 512Mi
+        # Read-only weft-previews/* on :5443 for preview namespaces (previews-readonly.yaml).
+        - name: previews-readonly
+          image: nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
+          ports:
+            - name: previews
+              containerPort: 5443
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+            runAsNonRoot: true
+          volumeMounts:
+            - { name: previews-conf, mountPath: /etc/nginx/conf.d, readOnly: true }
+            - { name: previews-auth, mountPath: /etc/nginx/auth, readOnly: true }
+            - { name: tls, mountPath: /certs, readOnly: true }
+          readinessProbe:
+            tcpSocket: { port: previews }
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { memory: 64Mi }
       volumes:
+        - name: previews-conf
+          configMap: { name: registry-previews-nginx }
+        - name: previews-auth
+          secret: { secretName: registry-previews-auth }
         - name: data
           persistentVolumeClaim:
             claimName: registry-data

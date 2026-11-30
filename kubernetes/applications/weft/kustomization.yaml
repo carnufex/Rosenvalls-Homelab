@@ -7,6 +7,7 @@ resources:
   - homelab-secrets.yaml
   - previews-rbac.yaml             # change-set previews: Applications in weft-previews only
   - team-rosenvall.yaml            # Team Rosenvall: session namespace weft-rosenvall and its secrets
+  - previews-network.yaml           # the network floor and label rule for preview namespaces (pv-*)
   - previews-builds.yaml           # PR builds (kaniko) in weft-builds, pull secrets for preview namespaces
   - team-runtimes.yaml
   - alerts.yaml                    # Weft's alerts for every team (PrometheusRule)             # secrets for the session namespaces of teams Weft provisions (weft-t-*)

@@ -1,0 +1,52 @@
+# A read-only, credential-free path to the Weft preview images: https://registry.rosenvall.se:5443/weft-previews/<repo>.
+# Preview namespaces run the chart at a pull request's head, so they must not hold the registry's only account (it pushes
+# every image): Weft security review 7, #8. An nginx sidecar in the registry pod answers GET/HEAD for /v2/ and for
+# manifests and blobs under weft-previews/ only, adding the homelab credentials itself; everything else is 403. Same LAN
+# IP and Let's Encrypt cert as the registry, so kubelets pull from it with no pull secret and no trust config.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: registry-previews-auth
+  namespace: registry
+  annotations:
+    argocd.argoproj.io/sync-wave: "-15"
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+  target:
+    name: registry-previews-auth
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        auth.conf: |
+          proxy_set_header Authorization "Basic {{ printf "homelab:%s" .REGISTRY_PASSWORD | b64enc }}";
+  data:
+    - secretKey: REGISTRY_PASSWORD
+      remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # registry-password
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: registry-previews-nginx, namespace: registry }
+data:
+  previews.conf: |
+    server {
+      listen 5443 ssl;
+      server_name registry.rosenvall.se;
+      ssl_certificate /certs/tls.crt;
+      ssl_certificate_key /certs/tls.key;
+      client_max_body_size 0;
+      proxy_buffering off;
+      proxy_http_version 1.1;
+      proxy_read_timeout 600s;
+      proxy_ssl_server_name on;
+      proxy_ssl_name registry.rosenvall.se;
+      include /etc/nginx/auth/auth.conf;
+      proxy_set_header Host registry.rosenvall.se;
+      location = /v2/ { limit_except GET { deny all; } proxy_pass https://127.0.0.1:5000; }
+      location ~ ^/v2/weft-previews/[a-z0-9][a-z0-9._-]*/(manifests|blobs)/[A-Za-z0-9_.:+-]+$ {
+        limit_except GET { deny all; }
+        proxy_pass https://127.0.0.1:5000;
+      }
+      location / { default_type application/json; return 403 '{"errors":[{"code":"DENIED","message":"read-only: weft-previews/* only"}]}'; }
+    }

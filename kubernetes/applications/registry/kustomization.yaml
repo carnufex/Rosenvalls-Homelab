@@ -7,5 +7,6 @@ resources:
   - pvc.yaml
   - deployment.yaml
   - service.yaml
+  - previews-readonly.yaml
   - gc-cronjob.yaml
   - restart-cronjob.yaml

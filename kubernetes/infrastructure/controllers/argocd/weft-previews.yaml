@@ -16,6 +16,27 @@ spec:
     - { group: "", kind: ResourceQuota }
     - { group: "", kind: LimitRange }
     - { group: networking.k8s.io, kind: NetworkPolicy }
+    # The PR's chart must not widen its own network boundary (Weft security review 7, #9): no Cilium objects at all.
+    - { group: cilium.io, kind: "*" }
+---
+# The public entry and network boundary of each preview (Weft's deploy/preview-auth chart at Weft's own revision, an
+# Application pv-<repo>-<pr>-auth beside the app's): only that chart, only these kinds, only into pv-* namespaces.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: weft-preview-auth
+  namespace: argocd
+spec:
+  description: Weft preview sign-in (oauth2-proxy) and network boundary
+  sourceNamespaces: [weft-previews]
+  sourceRepos: ["https://github.com/carnufex/weft.git"]
+  destinations: [{ server: https://kubernetes.default.svc, namespace: "pv-*" }]
+  namespaceResourceWhitelist:
+    - { group: apps, kind: Deployment }
+    - { group: "", kind: Service }
+    - { group: "", kind: Secret }
+    - { group: gateway.networking.k8s.io, kind: HTTPRoute }
+    - { group: cilium.io, kind: CiliumNetworkPolicy }
 ---
 # The session namespaces of teams Weft provisions (Weft's admin view): one Application per team, of carnufex/weft's
 # deploy/team-runtime chart. Only weft-t-* namespaces, and only what a session namespace has: the namespace itself, the
