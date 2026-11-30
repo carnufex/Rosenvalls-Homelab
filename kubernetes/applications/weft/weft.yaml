@@ -43,7 +43,7 @@ spec:
             - { name: WEFT_HOST, value: 127.0.0.1 }
             - { name: WEFT_AUTH_HEADER, value: x-forwarded-preferred-username }   # the one header oauth2-proxy sets and strips
             - { name: WEFT_RUNNER, value: kube }         # agents in their own pods; never in this process
-            - { name: WEFT_SESSION_IMAGE, value: registry.rosenvall.se/carnufex/weft:sha-53163ee@sha256:f7a503623fbf655e8e11f2308ee491abe6e1ed19043d81c0dd0667d5272f957b }
+            - { name: WEFT_SESSION_IMAGE, value: registry.rosenvall.se/carnufex/weft:sha-81b5db8@sha256:deb3d60ec5a6653e34290c34d4e6aef74b5f850af965ddd09f26c2c988eea236 }
             - name: WEFT_CI_TOKEN
               valueFrom: { secretKeyRef: { name: weft-secrets, key: ci-token } }
             - { name: WEFT_MODEL, value: haiku }
