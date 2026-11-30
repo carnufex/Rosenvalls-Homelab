@@ -180,6 +180,10 @@ spec:
     - { group: gateway.networking.k8s.io, kind: Gateway, name: internal, namespace: gateway, sectionName: https }
   rules:
     - matches: [{ path: { type: PathPrefix, value: / } }]
+      # oauth2-proxy runs with --reverse-proxy and then matches --skip-auth-route against X-Forwarded-Uri when a request has
+      # one: a client sending "X-Forwarded-Uri: /healthz" reached every path without sign-in (Weft security review 7, #6).
+      # Only the gateway may say where a request goes, so the header never reaches the pod.
+      filters: [{ type: RequestHeaderModifier, requestHeaderModifier: { remove: [X-Forwarded-Uri] } }]
       backendRefs: [{ group: "", kind: Service, name: weft-api, port: 80 }]
 ---
 # The public entry: the Cloudflare tunnel's *.rosenvall.se wildcard reaches gateway/external. Everything goes through the
@@ -194,6 +198,10 @@ spec:
     - { group: gateway.networking.k8s.io, kind: Gateway, name: external, namespace: gateway, sectionName: https }
   rules:
     - matches: [{ path: { type: PathPrefix, value: / } }]
+      # oauth2-proxy runs with --reverse-proxy and then matches --skip-auth-route against X-Forwarded-Uri when a request has
+      # one: a client sending "X-Forwarded-Uri: /healthz" reached every path without sign-in (Weft security review 7, #6).
+      # Only the gateway may say where a request goes, so the header never reaches the pod.
+      filters: [{ type: RequestHeaderModifier, requestHeaderModifier: { remove: [X-Forwarded-Uri] } }]
       backendRefs: [{ group: "", kind: Service, name: weft-api, port: 80 }]
 ---
 apiVersion: monitoring.coreos.com/v1

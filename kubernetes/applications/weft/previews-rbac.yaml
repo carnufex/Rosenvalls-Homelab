@@ -55,3 +55,37 @@ metadata: { name: weft-api-deletes-preview-namespaces-only }
 spec:
   policyName: weft-api-deletes-preview-namespaces-only
   validationActions: [Deny]
+---
+# A preview deploys the chart at a pull request's head: its author decides what is in it. The gateways accept routes from
+# every namespace, so without this a preview could serve any *.rosenvall.se host (authentik.rosenvall.se, weft.rosenvall.se)
+# with a more specific path than the real app, or put a LoadBalancer on the LAN (Weft security review 7, #7). Matched by the
+# namespace's name, not its labels: the chart may create pv-* namespaces of its own (the AppProject allows Namespaces).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: weft-previews-own-host-only }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - { apiGroups: [gateway.networking.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [httproutes, grpcroutes, tlsroutes, tcproutes, udproutes, gateways, listenersets] }
+      - { apiGroups: [networking.k8s.io], apiVersions: ["*"], operations: [CREATE, UPDATE], resources: [ingresses] }
+      - { apiGroups: [""], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [services] }
+  matchConditions:
+    - { name: preview-namespace, expression: "request.namespace.startsWith('pv-')" }
+  validations:
+    - expression: "!(request.resource.resource in ['gateways', 'listenersets', 'tcproutes', 'udproutes', 'ingresses'])"
+      message: "a preview may not create Gateways, ListenerSets, TCP/UDP routes or Ingresses"
+    - expression: "request.resource.resource != 'services' || !has(object.spec.type) || object.spec.type == 'ClusterIP'"
+      message: "a preview's Services are ClusterIP only (no LoadBalancer, NodePort or ExternalName)"
+    - expression: >-
+        !(request.resource.resource in ['httproutes', 'grpcroutes', 'tlsroutes']) ||
+        (has(object.spec.hostnames) && size(object.spec.hostnames) > 0 &&
+         object.spec.hostnames.all(h, h == request.namespace + '.rosenvall.se' || h == request.namespace + '.rosenvall.local'))
+      message: "a preview's routes serve only its own host: <namespace>.rosenvall.se or <namespace>.rosenvall.local"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: weft-previews-own-host-only }
+spec:
+  policyName: weft-previews-own-host-only
+  validationActions: [Deny]
