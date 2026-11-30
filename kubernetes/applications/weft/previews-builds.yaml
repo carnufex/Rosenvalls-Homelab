@@ -41,8 +41,10 @@ spec:
     - secretKey: REGISTRY_PASSWORD
       remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # existing "registry-password" entry
 ---
-# Every preview namespace also gets the Authentik client of its public entry (pv-<repo>-<pr>.rosenvall.se, oauth2-proxy
-# from weft deploy/preview-auth; Authentik blueprint apps-weft-previews.yaml).
+# Every preview namespace gets the Authentik client of its public entry (pv-<repo>-<pr>.rosenvall.se, oauth2-proxy from
+# weft deploy/preview-auth; Authentik blueprint apps-weft-previews.yaml). Nothing else: no registry credentials (previews
+# pull from registry.rosenvall.se:5443, read-only) and no shared cookie secret (Weft derives one per preview). The PR's
+# chart runs in the same namespace and can read what is here (Weft security review 7, #8).
 apiVersion: external-secrets.io/v1
 kind: ClusterExternalSecret
 metadata: { name: weft-preview-auth }
@@ -60,31 +62,6 @@ spec:
         data:
           client-id: "{{ .CLIENT_ID }}"
           client-secret: "{{ .CLIENT_SECRET }}"
-          cookie-secret: "{{ .COOKIE_SECRET }}"
     data:
       - { secretKey: CLIENT_ID, remoteRef: { key: weft-previews-oauth2-client-id } }
       - { secretKey: CLIENT_SECRET, remoteRef: { key: weft-previews-oauth2-client-secret } }
-      - { secretKey: COOKIE_SECRET, remoteRef: { key: weft-previews-oauth2-cookie-secret } }
----
-# Every preview namespace (Argo CD labels them weft.dev/preview=true) gets the pull secret its chart names.
-apiVersion: external-secrets.io/v1
-kind: ClusterExternalSecret
-metadata: { name: weft-preview-registry }
-spec:
-  externalSecretName: weft-registry
-  namespaceSelectors: [{ matchLabels: { weft.dev/preview: "true" } }]
-  refreshTime: 1m
-  externalSecretSpec:
-    refreshInterval: 1h
-    secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
-    target:
-      name: weft-registry
-      template:
-        type: kubernetes.io/dockerconfigjson
-        engineVersion: v2
-        data:
-          .dockerconfigjson: |
-            {"auths":{"registry.rosenvall.se":{"username":"homelab","password":"{{ .REGISTRY_PASSWORD }}","auth":"{{ printf "homelab:%s" .REGISTRY_PASSWORD | b64enc }}"}}}
-    data:
-      - secretKey: REGISTRY_PASSWORD
-        remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }
