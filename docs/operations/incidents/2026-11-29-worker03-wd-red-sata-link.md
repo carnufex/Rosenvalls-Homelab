@@ -1,7 +1,8 @@
 # 2026-11-29 — WD Red SATA link faults on `desktop`: worker-03 Longhorn disk dead, Immich reads failing
 
-**Status: mitigated, not fixed.** The fix needs hands on the hardware (SATA cable or port of the WD Red
-in Proxmox host `desktop`). Until then worker-03 stays cordoned with Longhorn scheduling off.
+**Status (2026-11-30): recovered, watching.** Everything is back up. The owner chose not to touch the
+hardware now. If it happens again, follow the runbook under "Decision" and then open `desktop`.
+worker-03 runs normally, but Longhorn scheduling on its WD Red disk stays off.
 
 ## Update 2026-11-30: stale device-mapper tables, Immich down
 
@@ -46,17 +47,38 @@ Done on 2026-11-30 (~15:50–17:00 UTC):
 - Manual OneDrive backup job `immich-onedrive-backup-manual-20261130` started. The failed backup and trim
   jobs were deleted.
 
+- ~16:15 UTC: worker-03 rebooted (`talosctl reboot`). XFS replayed its log cleanly, the Longhorn disk is
+  `Ready` (100 GiB, 70 GiB free), and `engine-image-ei-2f3240cb` is 9/9. The three sole replicas
+  (gatebound-sprites, rosenvall-devops-state, ngm-data) are intact and not marked failed, so no restore
+  from backup is needed. worker-03 is uncordoned. Longhorn `allowScheduling=false` stays, so no new
+  replicas land on the WD Red.
+
+## Decision (owner, 2026-11-30): no hardware change for now
+
+The owner does not think the cable or port is at fault and will not open `desktop` now. **If this
+happens again, the owner opens the machine and checks the WD Red's cable, port and power.** The
+"To finish" steps below are kept as the checklist for that.
+
+If it recurs, follow this runbook before touching the hardware:
+
+1. Symptoms: `LonghornDiskNotReady` on worker-03, Immich `EROFS` or crash loop, OneDrive backup I/O errors.
+2. On `desktop`: `dmesg -T | grep -E "ata[0-9].*(exception|hard resetting)|Attached SCSI disk"` and
+   `dmsetup table | grep WD--red` against `cat /sys/block/sdX/dev`. A mismatch means stale mappings:
+   `vgchange --refresh WD-red`.
+3. nfs-01 (`ssh debian@192.168.1.231`): `systemctl stop nfs-server; umount /srv/nfs/immich;
+   e2fsck -fy /dev/sdb1; mount /srv/nfs/immich; systemctl start nfs-server`, then delete the
+   `immich-server` pod.
+4. worker-03: `talosctl -n 192.168.1.213 reboot` (XFS log replay).
+5. Rerun the OneDrive backup: `kubectl -n immich create job --from=cronjob/immich-onedrive-backup <name>`.
+6. Then tell the owner. A second occurrence is the trigger for opening the machine.
+
 Still open:
 
-1. **Reboot worker-03** (`talosctl -n 192.168.1.213 reboot`) so Talos remounts `/var/lib/longhorn` and XFS
-   replays its log. That clears `LonghornDiskNotReady` and the engine-image alerts, and makes the three
-   sole-replica volumes (above) readable again. Keep `allowScheduling=false` and the cordon until the
-   link is fixed.
-2. The physical fix as in "To finish" below. Until then, after every re-enumeration (`dmesg | grep "Attached SCSI disk"`
-   on `desktop`), check the `dmsetup table` major:minor and refresh.
-3. Decide whether worker-03 should keep a Longhorn disk on the WD Red at all. Longhorn replicas on a
-   shared HDD are discouraged. worker-01/02/07 have about 155 GiB free between them, which is enough for
-   two replicas of everything.
+- The rescue copy `host1:/media/lagring/immich-rescue-2026-11-30` (32 GB) can be deleted once the
+  OneDrive backup of 2026-11-30 has finished cleanly.
+- Whether worker-03 should keep a Longhorn disk on the WD Red at all. Longhorn replicas on a shared HDD
+  are discouraged. worker-01/02/07 have about 155 GiB free between them, which is enough for two
+  replicas of everything.
 
 **Impact**
 
