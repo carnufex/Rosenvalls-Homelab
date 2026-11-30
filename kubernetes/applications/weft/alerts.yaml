@@ -16,8 +16,16 @@ spec:
           for: 10m
           labels: { severity: critical }
           annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftdown"
             summary: "Weft's API has not been scraped for 10 minutes (down, or its /metrics is broken)"
             runbook: "kubectl -n weft-system get pods,events; kubectl -n weft-system logs deploy/weft-api -c api --tail=100"
+        # The process logged an exception nothing handled and kept serving every team: a bug, with its stack in the log.
+        - alert: WeftProcessErrors
+          expr: sum by (kind) (increase(weft_process_errors_total[15m])) > 0
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprocesserrors"
+            summary: "Weft's API survived {{ $value | humanize }} unhandled {{ $labels.kind }} in 15 minutes; the stack is in its log"
         - alert: WeftSessionStuck
           expr: max by (team, session_id, repo) (time() - weft_session_last_event_timestamp_seconds) > 1800
           for: 5m

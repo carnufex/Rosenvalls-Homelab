@@ -32,6 +32,9 @@ spec:
       # Only the api container gets the ServiceAccount token (it runs kubectl for session pods); the auth sidecar does not.
       automountServiceAccountToken: false
       securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault }, fsGroup: 0 }
+      # On SIGTERM the API stops accepting, drains requests in flight for up to WEFT_DRAIN_SECONDS (20), detaches the
+      # session agents (their pods keep running) and closes SQLite: give it that, with room to spare.
+      terminationGracePeriodSeconds: 45
       containers:
         - name: api
           image: registry.rosenvall.se/carnufex/weft:0.2.0
