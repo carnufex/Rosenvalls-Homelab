@@ -3,6 +3,61 @@
 **Status: mitigated, not fixed.** The fix needs hands on the hardware (SATA cable or port of the WD Red
 in Proxmox host `desktop`). Until then worker-03 stays cordoned with Longhorn scheduling off.
 
+## Update 2026-11-30: stale device-mapper tables, Immich down
+
+**What changed.** At 03:13 UTC the WD Red dropped off the bus after a link reset and came back as a new
+device node (`/dev/sdb`, `8:16`). The `WD-red` LVs' device-mapper tables still pointed at the old node
+(`8:0`), which no longer exists. From then on **every** read or write to `vm-8004-disk-0` (worker-03
+Longhorn) and `vm-8011-disk-0` (Immich on nfs-01) failed at once with EIO. The host logged no new link
+errors, because the I/O never reached the disk. At 14:48 UTC nfs-01's ext4 aborted its journal and went
+read-only. `immich-server` then crash-looped on its startup write check
+(`EROFS ... /data/encoded-video/.immich`), and the OneDrive backup failed with 100 read errors.
+
+How to spot it (on `desktop`):
+
+```
+dmsetup table | grep WD--red     # major:minor must match `cat /sys/block/<disk>/dev`
+dd if=/dev/WD-red/vm-8011-disk-0 of=/dev/null bs=1M count=64 iflag=direct   # EIO = stale mapping
+dd if=/dev/sdb of=/dev/null bs=1M count=64 iflag=direct                     # works = disk is fine
+```
+
+Fix: `vgchange --refresh WD-red`. It reloads the tables from LVM metadata and works live; both LVs read
+at about 150 MB/s afterwards. The guests' filesystems still have to be repaired: on nfs-01, unmount,
+`fsck` and remount; on worker-03, the XFS needs a reboot. **This happens again on every
+re-enumeration until the cable or port is fixed.**
+
+**The disk itself looks healthy:** SMART shows `UDMA_CRC_Error_Count` still at 29 (unchanged since
+11-29), and 0 reallocated, pending or uncorrectable sectors. Raw reads of `/dev/sdb` are clean.
+The faults are link resets (`BadCRC`, `hard resetting link`): 436 since the 11-25 boot, and still
+happening (latest 15:50 UTC). That points at the cable or port, so retiring the disk is not needed
+on health grounds.
+
+**Data safety.** OneDrive has a complete copy as of 2026-11-28 04:34 UTC (31.2 GiB, 18 726 objects).
+A rescue copy of `/srv/nfs/immich` was taken on 2026-11-30 to `host1:/media/lagring/immich-rescue-2026-11-30`.
+That is the USB "Expansion HDD", which also holds the Longhorn backups, so it is a rescue copy, not a new
+primary. Only 32 GB of the 2 TiB Immich disk is in use.
+
+Done on 2026-11-30 (~15:50–17:00 UTC):
+
+- `vgchange --refresh WD-red` on `desktop`.
+- Rescue copy to host1, verified by file list and sizes (18 825 files, 32 GB).
+- nfs-01: `nfs-server` stopped, `e2fsck -fy /dev/sdb1` (journal replayed, only the free block and inode
+  counts were fixed), remounted rw, `nfs-server` started. `immich-server` restarted and is Ready.
+- Manual OneDrive backup job `immich-onedrive-backup-manual-20261130` started. The failed backup and trim
+  jobs were deleted.
+
+Still open:
+
+1. **Reboot worker-03** (`talosctl -n 192.168.1.213 reboot`) so Talos remounts `/var/lib/longhorn` and XFS
+   replays its log. That clears `LonghornDiskNotReady` and the engine-image alerts, and makes the three
+   sole-replica volumes (above) readable again. Keep `allowScheduling=false` and the cordon until the
+   link is fixed.
+2. The physical fix as in "To finish" below. Until then, after every re-enumeration (`dmesg | grep "Attached SCSI disk"`
+   on `desktop`), check the `dmsetup table` major:minor and refresh.
+3. Decide whether worker-03 should keep a Longhorn disk on the WD Red at all. Longhorn replicas on a
+   shared HDD are discouraged. worker-01/02/07 have about 155 GiB free between them, which is enough for
+   two replicas of everything.
+
 **Impact**
 
 - From 02:08 UTC, worker-03 could not attach Longhorn volumes or run the engine image
