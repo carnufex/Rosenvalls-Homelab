@@ -78,6 +78,11 @@ spec:
       toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
     - toCIDR: [192.168.1.220/32]
       toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+    # The gateway's Envoy checks the client's own egress policy for its hop to the backend: without this rule the e2e
+    # pod reaches gateway/internal but Envoy answers 403 "Access denied" for the preview behind it (found 30 Nov 2026,
+    # golden path run 3). Preview namespaces only (weft.dev/preview=true), the pods the gateway forwards to.
+    - toEndpoints:
+        - matchLabels: { "k8s:io.cilium.k8s.namespace.labels.weft.dev/preview": "true" }
     - toEndpoints:
         - matchLabels: { "k8s:io.kubernetes.pod.namespace": weft-system, app.kubernetes.io/name: weft-api }
       toPorts: [{ ports: [{ port: "4180", protocol: TCP }] }]
