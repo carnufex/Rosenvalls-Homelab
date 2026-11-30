@@ -13,5 +13,5 @@ resources:
   - alerts.yaml                    # Weft's alerts for every team (PrometheusRule)             # secrets for the session namespaces of teams Weft provisions (weft-t-*)
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-d8c58df
-    digest: sha256:23f0daf99c70731ac825ab8b807c8784f90905c03d73d58fd0e86a62e9185e4d
+    newTag: sha-76669a5
+    digest: sha256:d2d6c72f69c1249137b30e53f5e62bf5eaa1347992bffae50b8503859312dfbb
