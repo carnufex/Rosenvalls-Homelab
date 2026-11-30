@@ -1,6 +1,8 @@
 # Weft builds each pull request's head in the cluster (kaniko) and pushes it to registry.rosenvall.se, so a new repo needs
 # no CI of its own for previews. Builds run here, as root (kaniko needs it), so this namespace enforces baseline, not
-# restricted. weft-api may run Jobs and keep a short-lived git token Secret here, nothing else.
+# restricted. weft-api may run Jobs and keep a short-lived git token Secret here, nothing else. The e2e agent runs here too
+# (Jobs e2e-<repo>-<pr>-<sha>, label weft.dev/role=e2e, image weft-e2e): Claude with Chromium against a preview's LAN host,
+# each with a Secret of its own holding the repo's CI token (it fetches the scenarios and posts its report to Weft).
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -11,10 +13,10 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: { name: weft-builds, namespace: weft-builds }
 rules:
-  - { apiGroups: ["batch"], resources: ["jobs"], verbs: ["get", "list", "watch", "create", "delete", "patch"] }   # patch: weft.dev/reported
+  - { apiGroups: ["batch"], resources: ["jobs"], verbs: ["get", "list", "watch", "create", "delete", "patch"] }   # builds and e2e runs; patch: weft.dev/reported
   - { apiGroups: [""], resources: ["pods"], verbs: ["get", "list", "watch"] }
   - { apiGroups: [""], resources: ["pods/log"], verbs: ["get"] }
-  - { apiGroups: [""], resources: ["secrets"], verbs: ["create", "get", "list", "patch", "delete"] }   # a build's own git token; kubectl apply reads before it writes
+  - { apiGroups: [""], resources: ["secrets"], verbs: ["create", "get", "list", "patch", "delete"] }   # a build's git token, an e2e run's CI token; kubectl apply reads before it writes
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -40,6 +42,47 @@ spec:
   data:
     - secretKey: REGISTRY_PASSWORD
       remoteRef: { key: 227aad11-f6ec-4696-ae94-b47c00a93cd1 }   # existing "registry-password" entry
+---
+# The e2e agent is Claude: its Anthropic key (the same Bitwarden entry as weft-system's weft-anthropic). Only e2e Jobs mount
+# it; builds never see it (their pods name no secret but their own git token and, in the push container, weft-registry).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: { name: weft-e2e, namespace: weft-builds }
+spec:
+  refreshInterval: 1h
+  secretStoreRef: { kind: ClusterSecretStore, name: bitwarden-secretsmanager }
+  target: { name: weft-e2e }
+  data:
+    - secretKey: anthropic-api-key
+      remoteRef: { key: WEFT_ANTHROPIC_API_KEY }   # by name, as homelab-secrets.yaml
+---
+# The e2e agent's network: DNS, the preview's LAN host through gateway/internal (pv-<repo>-<pr>.rosenvall.local resolves to
+# 192.168.1.220; after the LoadBalancer translation Cilium sees the gateway's Envoy as the reserved "ingress" identity),
+# Weft's API in-cluster (its auth sidecar on 4180 lets /api/e2e-scenarios and /api/e2e-reports through; Weft checks the CI
+# token) and api.anthropic.com. Nothing else: no LAN, no other namespace, no other internet host. Builds (no role label)
+# are not selected and keep what they had.
+# Debug drops: hubble observe -n weft-builds --verdict DROPPED
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata: { name: weft-e2e, namespace: weft-builds }
+spec:
+  endpointSelector:
+    matchLabels: { weft.dev/role: e2e }
+  egress:
+    - toEndpoints:
+        - matchLabels: { "k8s:io.kubernetes.pod.namespace": kube-system, "k8s:k8s-app": kube-dns }
+      toPorts:
+        - ports: [{ port: "53", protocol: UDP }, { port: "53", protocol: TCP }]
+          rules: { dns: [{ matchPattern: "*" }] }
+    - toEntities: [ingress]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+    - toCIDR: [192.168.1.220/32]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
+    - toEndpoints:
+        - matchLabels: { "k8s:io.kubernetes.pod.namespace": weft-system, app.kubernetes.io/name: weft-api }
+      toPorts: [{ ports: [{ port: "4180", protocol: TCP }] }]
+    - toFQDNs: [{ matchName: api.anthropic.com }]
+      toPorts: [{ ports: [{ port: "443", protocol: TCP }] }]
 ---
 # Every preview namespace gets the Authentik client of its public entry (pv-<repo>-<pr>.rosenvall.se, oauth2-proxy from
 # weft deploy/preview-auth; Authentik blueprint apps-weft-previews.yaml). Nothing else: no registry credentials (previews

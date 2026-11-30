@@ -56,6 +56,14 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprpreviewfailing"
             summary: "Pull request previews of {{ $labels.team }} fail to build or deploy"
+        - alert: WeftE2eAgentFailing
+          # Every e2e Job that ends failed counts (Weft logs preview.e2e_failed with repo, pr, sha, job, session_id):
+          # failing scenarios (a regression, or a flaky one) as well as an agent that could not run at all.
+          expr: sum by (team) (increase(weft_pr_previews_total{result="e2e_failed"}[1h])) > 3
+          labels: { severity: info }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#wefte2eagentfailing"
+            summary: "e2e agent runs against {{ $labels.team }}'s PR previews failed more than 3 times in an hour"
         - alert: WeftPrStoryFailing
           expr: sum by (team) (increase(weft_pr_stories_total{result="failed"}[1h])) >= 3
           labels: { severity: warning }
