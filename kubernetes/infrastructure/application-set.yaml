@@ -77,6 +77,29 @@ spec:
           kind: ValidatingWebhookConfiguration
           jqPathExpressions:
             - .webhooks[].clientConfig.caBundle
+        # sigstore policy-controller (knative webhook): its reconciler owns the rules, selectors and service path of these two.
+        - group: admissionregistration.k8s.io
+          kind: MutatingWebhookConfiguration
+          name: policy.sigstore.dev
+          jqPathExpressions:
+            - .webhooks[].rules
+            - .webhooks[].namespaceSelector
+            - .webhooks[].objectSelector
+            - .webhooks[].clientConfig
+            - .webhooks[].matchPolicy
+            - .webhooks[].timeoutSeconds
+            - .webhooks[].reinvocationPolicy
+        - group: admissionregistration.k8s.io
+          kind: ValidatingWebhookConfiguration
+          name: policy.sigstore.dev
+          jqPathExpressions:
+            - .webhooks[].rules
+            - .webhooks[].namespaceSelector
+            - .webhooks[].objectSelector
+            - .webhooks[].clientConfig
+            - .webhooks[].matchPolicy
+            - .webhooks[].timeoutSeconds
+            - .webhooks[].reinvocationPolicy
         - group: gateway.networking.k8s.io
           kind: Gateway
           jsonPointers:
