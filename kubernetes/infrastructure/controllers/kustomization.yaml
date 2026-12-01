@@ -12,3 +12,4 @@ resources:
   - external-secrets
   - arc-controller
   - arc-runners
+  - policy-controller

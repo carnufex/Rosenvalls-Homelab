@@ -1,0 +1,10 @@
+# sigstore policy-controller: admits images in namespaces labelled policy.sigstore.dev/include=true only when they match a
+# ClusterImagePolicy (clusterimagepolicy-weft.yaml). Namespaces without the label are not looked at.
+webhook:
+  # The webhook fails closed for the namespaces it covers (failurePolicy Fail): two replicas, spread by the chart's default
+  # affinity, and the chart's PodDisruptionBudget (minAvailable 1), so a drain or a rollout never leaves it with none.
+  replicaCount: 2
+  configData:
+    # Images that no ClusterImagePolicy names are admitted as before (oauth2-proxy, busybox, ...): only the images a policy
+    # names must carry its signature. The chart's default would deny them.
+    no-match-policy: allow

@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cosign-system
+
+resources:
+  - namespace.yaml
+  - clusterimagepolicy-weft.yaml
+
+helmCharts:
+  - name: policy-controller
+    repo: https://sigstore.github.io/helm-charts
+    version: 0.10.8
+    releaseName: policy-controller
+    namespace: cosign-system
+    includeCRDs: true
+    valuesFile: values.yaml
+    kubeVersion: v1.37.0
+
+patches:
+  # The chart's post-delete hook (delete the leader-election leases) runs an unpinned image and only matters on uninstall:
+  # leftover leases in a deleted namespace are harmless.
+  - target: { kind: Job, name: leases-cleanup }
+    patch: |
+      $patch: delete
+      apiVersion: batch/v1
+      kind: Job
+      metadata: { name: leases-cleanup }

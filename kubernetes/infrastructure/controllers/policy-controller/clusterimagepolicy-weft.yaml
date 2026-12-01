@@ -1,0 +1,25 @@
+# Weft's images (API, session pods, e2e agent) must be signed with the organisation's key: the one in Bitwarden "cosign-key",
+# whose public half is carnufex/weft:cosign.pub and carnufex/Lots:cosign.pub. Weft's publish job signs every image by digest
+# (no transparency log: the registry is private, so no ctlog here). Enforced in namespaces labelled
+# policy.sigstore.dev/include=true (weft-system). The signatures are read with the pod's own pull secrets.
+apiVersion: policy.sigstore.dev/v1beta1
+kind: ClusterImagePolicy
+metadata:
+  name: weft-images
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  # warn while the first signed releases roll out; then enforce.
+  mode: warn
+  images:
+    - glob: "registry.rosenvall.se/carnufex/weft**"
+  authorities:
+    - name: carnufex-org-key
+      key:
+        hashAlgorithm: sha256
+        data: |
+          -----BEGIN PUBLIC KEY-----
+          MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE6CgVz9fGHA7gfJAQM/r7gPnv9B2C
+          sIEs4jbg314m6Lft0SEXFVN1cKAxLijlCz+B8W61JJzM+EUVVZEZDosJ9Q==
+          -----END PUBLIC KEY-----
