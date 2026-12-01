@@ -26,6 +26,15 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprocesserrors"
             summary: "Weft's API survived {{ $value | humanize }} unhandled {{ $labels.kind }} in 15 minutes; the stack is in its log"
+        # One GitHub App installation serves every team: when its hourly limit runs out, previews, stories, boards and
+        # session git tokens all fail until the window resets.
+        - alert: WeftGithubRateLow
+          expr: max(weft_github_rate_remaining) < 0.1 * max(weft_github_rate_limit)
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftgithubratelow"
+            summary: "Under 10% of the GitHub App's hourly rate limit is left ({{ $value | humanize }} requests)"
         - alert: WeftSessionStuck
           expr: max by (team, session_id, repo) (time() - weft_session_last_event_timestamp_seconds) > 1800
           for: 5m
