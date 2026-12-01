@@ -6,6 +6,9 @@ metadata:
   name: weft-system
   labels:
     pod-security.kubernetes.io/enforce: restricted
+    # Weft's images must carry the organisation's signature (ClusterImagePolicy weft-images, sigstore policy-controller;
+    # carnufex/weft#122). Removing this label switches the check off for the namespace.
+    policy.sigstore.dev/include: "true"
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
