@@ -13,5 +13,5 @@ resources:
   - alerts.yaml                    # Weft's alerts for every team (PrometheusRule)
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-4d34e71
-    digest: sha256:53c86804db53ffd5fe49c5ea62ff075b40c5a5794a57faa5b0db35d419eadbc8
+    newTag: sha-f0acf4b
+    digest: sha256:fcdb97788af8e3c14f10148c94919840d5265068af9318cff780271f3b511e09
