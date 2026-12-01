@@ -83,6 +83,13 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
+    # The voice service on the GPU PC (meetings, carnufex/weft#206): HTTP for recordings, WebSocket for live text.
+    - toCIDR:
+        - 192.168.1.215/32
+      toPorts:
+        - ports:
+            - port: "8700"
+              protocol: TCP
     # The agent server in each session pod (WEFT_RUNNER=kube), in whichever team namespace it runs.
     - toEndpoints:
         - matchLabels:

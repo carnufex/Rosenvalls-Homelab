@@ -53,6 +53,14 @@ spec:
             - { name: WEFT_STORY_MODEL, value: sonnet }
             - { name: WEFT_IDLE_MINUTES, value: "30" }
             - { name: WEFT_BOARDS, value: live }
+            # Weft writes to the boards (GitHub Issues, Azure DevOps): cards created from meetings, settled decisions and approved
+            # plans as comments, a session's claim. carnufex/weft#201.
+            - { name: WEFT_BOARDS_WRITE, value: "1" }
+            # Meetings (carnufex/weft#206): Lots' voice service on the GPU PC, by address (as Lots reaches it); the PC can be off,
+            # and meetings wait for it (WeftVoiceDown after 2 h).
+            - { name: WEFT_VOICE_URL, value: http://192.168.1.215:8700/v1 }
+            - name: WEFT_VOICE_KEY
+              valueFrom: { secretKeyRef: { name: weft-integrations, key: voice-key, optional: true } }
             - { name: WEFT_PUBLIC_URL, value: https://weft.rosenvall.se }   # links Weft writes (PR comments, boards); also on the LAN as weft.rosenvall.local
             - { name: WEFT_AUTH, value: proxy }   # oauth2-proxy or Authentik in front sets X-Auth-Request-User
             # Several teams under /t/<team>/; the team that was here becomes the first one, its data stays in /app/data.
