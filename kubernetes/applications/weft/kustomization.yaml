@@ -14,5 +14,5 @@ resources:
   - networkpolicy.yaml             # default deny for weft-system, then what the API needs (carnufex/weft#120)
 images:
   - name: registry.rosenvall.se/carnufex/weft
-    newTag: sha-50634e1
-    digest: sha256:cb67b72b4744b896dc3427d6064bd74e2122e0544a846b868f5c877d2b88d07a
+    newTag: sha-5948495
+    digest: sha256:2e0c7dd8b7e0ab1e9069e988f8b10e50b8bcbe80102bb07ec3e5dfb3ca9493b7
