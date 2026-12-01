@@ -111,9 +111,11 @@ spec:
           resources:
             requests: { cpu: 500m, memory: 1Gi }
             limits: { cpu: "4", memory: 6Gi }
-          securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: ["ALL"] } }
+          # Read-only root: the API writes only its data volume and /tmp (HOME: claude's and kubectl's caches).
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsUser: 10001, runAsGroup: 0, capabilities: { drop: ["ALL"] } }
           volumeMounts:
             - { name: data, mountPath: /app/data }
+            - { name: tmp, mountPath: /tmp }
             - { name: sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
         # Sign-in: oauth2-proxy against Authentik (OIDC client "weft"). It sets X-Forwarded-Preferred-Username on every
         # request it passes on and strips a copy sent by the client. Webhooks and CI authenticate themselves (signature,
@@ -159,6 +161,7 @@ spec:
           securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, runAsNonRoot: true, capabilities: { drop: ["ALL"] } }
       volumes:
         - { name: data, persistentVolumeClaim: { claimName: weft-data } }
+        - { name: tmp, emptyDir: { sizeLimit: 2Gi } }
         - name: sa-token
           projected:
             sources:
