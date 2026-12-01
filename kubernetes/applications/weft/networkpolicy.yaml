@@ -1,0 +1,96 @@
+# Network policy for weft-system (carnufex/weft#120), the cmdb pattern: default deny in both directions with DNS open,
+# then what the API needs. Built from a night of Hubble flows (30 Nov to 1 Dec 2026) and the code:
+#   in:  the Cilium Gateway (identity "ingress", and the node's own proxy as "host"/"remote-node"), Prometheus, and the e2e
+#        Jobs in weft-builds posting their reports; all to the auth sidecar on 4180 (the app itself listens on loopback).
+#   out: the kube API (session pods, previews, builds, Argo CD Applications), HTTPS to the internet (GitHub, Anthropic,
+#        Authentik by its public name, for the API and its sign-in sidecar), and the session pods' agent servers (8080) in
+#        the teams' namespaces.
+# Before this, any pod in the cluster could reach the API, including session pods that run agents with full permissions.
+# Kubelet probes are exec probes. Debug drops: hubble observe -n weft-system --verdict DROPPED
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: default-deny
+  namespace: weft-system
+spec:
+  endpointSelector: {}
+  # An empty rule selects every pod and allows nothing, which turns on default deny.
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+---
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: weft-api
+  namespace: weft-system
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/name: weft-api
+  ingress:
+    # The gateways (weft.rosenvall.se, and the LAN host) through the auth sidecar.
+    - fromEntities:
+        - ingress
+        - host
+        - remote-node
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+    # /metrics with the scrape token.
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+    # The e2e agent's Jobs: scenarios in, report out (each with its repo's CI token).
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: weft-builds
+            weft.dev/role: e2e
+      toPorts:
+        - ports:
+            - port: "4180"
+              protocol: TCP
+  egress:
+    - toEntities:
+        - kube-apiserver
+      toPorts:
+        - ports:
+            - port: "6443"
+              protocol: TCP
+    - toEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # The agent server in each session pod (WEFT_RUNNER=kube), in whichever team namespace it runs.
+    - toEndpoints:
+        - matchLabels:
+            weft.dev/role: agent-session
+          matchExpressions:
+            - key: k8s:io.kubernetes.pod.namespace
+              operator: Exists
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP

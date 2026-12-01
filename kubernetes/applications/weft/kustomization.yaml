@@ -11,6 +11,7 @@ resources:
   - previews-builds.yaml           # PR builds (kaniko) in weft-builds, pull secrets for preview namespaces
   - team-runtimes.yaml             # secrets for the session namespaces of teams Weft provisions (weft-t-*)
   - alerts.yaml                    # Weft's alerts for every team (PrometheusRule)
+  - networkpolicy.yaml             # default deny for weft-system, then what the API needs (carnufex/weft#120)
 images:
   - name: registry.rosenvall.se/carnufex/weft
     newTag: sha-f0acf4b
