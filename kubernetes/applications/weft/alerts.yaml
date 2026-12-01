@@ -35,6 +35,14 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftgithubratelow"
             summary: "Under 10% of the GitHub App's hourly rate limit is left ({{ $value | humanize }} requests)"
+        # A team whose workflow did not load answers 503 while the others serve (carnufex/weft#155).
+        - alert: WeftTeamBroken
+          expr: max(weft_platform_teams_broken) > 0
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftteambroken"
+            summary: "{{ $value }} Weft team(s) did not load; /healthz lists them under broken with the reason"
         - alert: WeftSessionStuck
           expr: max by (team, session_id, repo) (time() - weft_session_last_event_timestamp_seconds) > 1800
           for: 5m
