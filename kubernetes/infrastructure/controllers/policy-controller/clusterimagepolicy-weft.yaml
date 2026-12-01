@@ -10,8 +10,9 @@ metadata:
     argocd.argoproj.io/sync-wave: "1"
     argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
 spec:
-  # warn while the first signed releases roll out; then enforce.
-  mode: warn
+  # enforce: an unsigned weft image is refused in weft-system. Verified in warn mode first (signed sha-934dd70 admitted,
+  # an unsigned older tag reported "no signatures found").
+  mode: enforce
   images:
     - glob: "registry.rosenvall.se/carnufex/weft**"
   authorities:
