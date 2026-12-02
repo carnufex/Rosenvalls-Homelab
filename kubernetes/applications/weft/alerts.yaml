@@ -95,3 +95,50 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprstoryfailing"
             summary: "3 or more PR change stories of {{ $labels.team }} failed in an hour"
+        - alert: WeftWebhookRejected
+          expr: sum by (team, provider) (increase(weft_webhooks_total{result="rejected"}[30m])) > 5
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftwebhookrejected"
+            summary: "{{ $labels.provider }} webhooks for {{ $labels.team }} are rejected: the webhook secret does not match"
+        # weft_meeting_wait_seconds is 0 while no meeting waits, so a GPU PC that is off without a meeting does not page.
+        - alert: WeftVoiceDown
+          expr: max by (team) (weft_meeting_wait_seconds) > 7200
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftvoicedown"
+            summary: "A meeting of {{ $labels.team }} has waited over 2 hours for the voice service (the GPU PC)"
+        - alert: WeftBoardSyncStale
+          expr: max by (team, provider, board) (weft_board_sync_age_seconds) > 900
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardsyncstale"
+            summary: "{{ $labels.board }} has not synced into {{ $labels.team }}'s card mirror for over 15 minutes; cards and plans show old titles and states"
+        # Weft's own previews live in namespaces pv-<repo>-<pr> and pv-<app>-s-<session>. Prometheus does not scrape Argo CD
+        # here, so this reads kube-state-metrics: a Deployment short of replicas, or a namespace over 10 minutes old with no
+        # pod but the sign-in proxy's (the chart never synced).
+        - alert: WeftPreviewNotReady
+          expr: |
+            (max by (namespace) (kube_namespace_created{namespace=~"pv-.+"}) < time() - 600)
+            and on (namespace) (
+              max by (namespace) (
+                max by (namespace, deployment) (kube_deployment_spec_replicas{namespace=~"pv-.+"})
+                > max by (namespace, deployment) (kube_deployment_status_replicas_available{namespace=~"pv-.+"})
+              )
+              or
+              (max by (namespace) (kube_namespace_created{namespace=~"pv-.+"})
+                unless on (namespace) kube_pod_info{namespace=~"pv-.+", pod!~".+-auth-[^-]+-[^-]+"})
+            )
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftpreviewnotready"
+            summary: "Preview {{ $labels.namespace }} has not been ready for 10 minutes"
+        # 336 h is the longest onPullRequest.preview.ttlHours a team can choose: past it the preview is too old for any team.
+        - alert: WeftPreviewOrphaned
+          expr: max by (namespace) (time() - kube_namespace_created{namespace=~"pv-.+"}) > 336 * 3600
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprevieworphaned"
+            summary: "Preview namespace {{ $labels.namespace }} is over 14 days old, longer than any team's preview TTL"
