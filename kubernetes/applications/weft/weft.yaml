@@ -158,6 +158,8 @@ spec:
             - --skip-auth-route=GET=^/healthz$
             - --skip-auth-route=GET=^/metrics$
             - --skip-auth-route=GET=^/docs/RUNBOOK\.md$
+            - --skip-auth-route=GET=^/$   # the public front page; the app is /app and /t/<team>/
+            - --skip-auth-route=GET=^/site/[a-z0-9.-]+$   # its pictures and film
           env:
             - name: OAUTH2_PROXY_CLIENT_ID
               valueFrom: { secretKeyRef: { name: weft-oauth, key: client-id } }
