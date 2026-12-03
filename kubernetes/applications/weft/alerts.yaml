@@ -89,6 +89,13 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#wefte2eagentfailing"
             summary: "e2e agent runs against {{ $labels.team }}'s PR previews failed more than 3 times in an hour"
+        - alert: WeftPlanCheckFailing
+          expr: sum by (team) (increase(weft_plan_checks_total{result="failed"}[1h])) >= 3
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftplancheckfailing"
+            summary: "3 or more plan checks gave no verdict in an hour for {{ $labels.team }}; no agent starts from its board"
+            runbook: "logs: msg=flow.check_failed with card, rev and error"
         - alert: WeftPrStoryFailing
           expr: sum by (team) (increase(weft_pr_stories_total{result="failed"}[1h])) >= 3
           labels: { severity: warning }
