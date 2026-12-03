@@ -148,6 +148,7 @@ spec:
             - --whitelist-domain=weft.rosenvall.se,weft.rosenvall.local
             - --cookie-secure=true
             - --cookie-samesite=lax
+            - --session-cookie-minimal=true   # no tokens in the cookie (none are passed on): with many groups it passed 4 kB, was split, and an old one was read first
             - --reverse-proxy=true
             - --skip-provider-button=true
             - --skip-auth-route=POST=^/api/webhooks/(github|azure-devops)$
