@@ -96,6 +96,27 @@ spec:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftplancheckfailing"
             summary: "3 or more plan checks gave no verdict in an hour for {{ $labels.team }}; no agent starts from its board"
             runbook: "logs: msg=flow.check_failed with card, rev and error"
+        - alert: WeftFindingFailing
+          expr: sum by (team) (increase(weft_finding_failures_total[1h])) >= 3
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftfindingfailing"
+            summary: "3 or more findings of {{ $labels.team }} did not become a card, or could not be read, in an hour"
+            runbook: "logs: msg=finding.create_failed (card, finding, status, error) or msg=finding.unreadable (card, session_id)"
+        - alert: WeftCardResumeStuck
+          expr: max by (team) (weft_card_resume_wait_seconds) > 1800
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcardresumestuck"
+            summary: "A card of {{ $labels.team }} is no longer blocked, and its agent has not gone on for over 30 minutes"
+            runbook: "logs: msg=card.resume_failed with card, session_id, status and error"
+        - alert: WeftCardBlockedLong
+          expr: max by (team) (weft_card_blocked_seconds) > 604800
+          labels: { severity: info }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcardblockedlong"
+            summary: "A card of {{ $labels.team }} has been blocked by another card for over a week"
+            runbook: "logs: msg=card.blocked with card and blocker"
         - alert: WeftRiskRatingFailing
           expr: sum by (team) (increase(weft_risk_ratings_total{result="failed"}[1h])) >= 3
           labels: { severity: warning }
