@@ -33,7 +33,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: site
-          image: registry.rosenvall.se/carnufex/blogg:sha-2bab4ae@sha256:03d0e90bf0802541dab1b018335cbb33696f911d26ea667b90139ea5c58de4aa
+          image: registry.rosenvall.se/carnufex/blogg:sha-9468b4a@sha256:703fc3d9e01213bb2c75d93badeef32ea69316fc187ab3225175b66615cb2766
           imagePullPolicy: IfNotPresent
           ports:
             - name: http
