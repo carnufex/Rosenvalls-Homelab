@@ -1,0 +1,96 @@
+# Traffic per app through the Cilium Gateway API (gateway/external = public via
+# Cloudflare Tunnel, gateway/internal = *.rosenvall.local), from cilium-envoy's
+# per-backend counters (cilium-envoy-podmonitor.yaml) and cloudflared
+# (network/cloudflared/podmonitor.yaml). Dashboard: gateway-traffic-dashboard.yaml.
+#
+# Envoy names a backend cluster "gateway/cilium-gateway-<gw>/<ns>_<svc>_<port>";
+# the rules below split that into gateway / namespace / service. Envoy counters
+# are per node (every node runs a cilium-envoy), so always sum across pods.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: gateway-traffic
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: gateway-traffic.rules
+      interval: 1m
+      rules:
+        - record: homelab:gateway_requests:rate5m
+          expr: >-
+            sum by (gateway, namespace, service, code_class) (
+              label_replace(
+                label_replace(
+                  label_replace(
+                    label_replace(
+                      rate(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"gateway/.+"}[5m]),
+                      "gateway", "$1", "envoy_cluster_name", "gateway/cilium-gateway-([^/]+)/.+"),
+                    "namespace", "$1", "envoy_cluster_name", "gateway/[^/]+/([^_]+)_.+"),
+                  "service", "$1", "envoy_cluster_name", "gateway/[^/]+/[^_]+_(.+)_[0-9]+"),
+                "code_class", "${1}xx", "envoy_response_code_class", "(.+)")
+            )
+        # rx = bytes Envoy received from the backend (the responses sent to
+        # clients); tx = bytes Envoy sent to the backend (requests/uploads).
+        - record: homelab:gateway_response_bytes:rate5m
+          expr: >-
+            sum by (gateway, namespace, service) (
+              label_replace(label_replace(label_replace(
+                rate(envoy_cluster_upstream_cx_rx_bytes_total{envoy_cluster_name=~"gateway/.+"}[5m]),
+                "gateway", "$1", "envoy_cluster_name", "gateway/cilium-gateway-([^/]+)/.+"),
+                "namespace", "$1", "envoy_cluster_name", "gateway/[^/]+/([^_]+)_.+"),
+                "service", "$1", "envoy_cluster_name", "gateway/[^/]+/[^_]+_(.+)_[0-9]+")
+            )
+        - record: homelab:gateway_request_bytes:rate5m
+          expr: >-
+            sum by (gateway, namespace, service) (
+              label_replace(label_replace(label_replace(
+                rate(envoy_cluster_upstream_cx_tx_bytes_total{envoy_cluster_name=~"gateway/.+"}[5m]),
+                "gateway", "$1", "envoy_cluster_name", "gateway/cilium-gateway-([^/]+)/.+"),
+                "namespace", "$1", "envoy_cluster_name", "gateway/[^/]+/([^_]+)_.+"),
+                "service", "$1", "envoy_cluster_name", "gateway/[^/]+/[^_]+_(.+)_[0-9]+")
+            )
+    - name: gateway-traffic.alerts
+      rules:
+        # An app behind the gateway answers mostly 5xx. Apps that are paused on
+        # purpose (every Deployment in the namespace scaled to 0, e.g. gatebound)
+        # are skipped: their routes still exist, so bots get 503 forever.
+        - alert: GatewayBackend5xxHigh
+          expr: >-
+            (
+              sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"})
+                / sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m)
+              > 0.10
+            )
+            and sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"}) > 0.05
+            and on (namespace) (sum by (namespace) (kube_deployment_status_replicas_available) > 0)
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.namespace }}/{{ $labels.service }} returns 5xx on {{ $value | humanizePercentage }} of requests ({{ $labels.gateway }} gateway)"
+            description: >-
+              More than 10% of requests through gateway/{{ $labels.gateway }} to
+              {{ $labels.namespace }}/{{ $labels.service }} got a 5xx for 15 minutes.
+              503 with no pod restarts usually means no ready endpoints
+              (kubectl -n {{ $labels.namespace }} get endpointslices); otherwise
+              read the app's logs. Dashboard: Grafana "Gateway traffic".
+        # cloudflared runs but has no connection to Cloudflare's edge: every
+        # public *.rosenvall.se site answers Cloudflare 1033/530.
+        - alert: CloudflaredTunnelDown
+          expr: >-
+            sum(cloudflared_tunnel_ha_connections) == 0
+            or absent(cloudflared_tunnel_ha_connections)
+          for: 10m
+          labels:
+            severity: critical
+          annotations:
+            summary: "cloudflared has no tunnel connections — public sites are down"
+            description: >-
+              No cloudflared pod in namespace cloudflare holds a connection to the
+              Cloudflare edge (or none is being scraped), so every *.rosenvall.se
+              site fails with Cloudflare 530/1033. Check
+              kubectl -n cloudflare logs deploy/cloudflared and the
+              cloudflared-secret ExternalSecret (Bitwarden token), then follow the
+              cloudflare-gateway-routing skill.

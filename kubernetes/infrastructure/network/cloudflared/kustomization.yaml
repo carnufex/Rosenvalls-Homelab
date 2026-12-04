@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - deployment.yaml
   - external-secret.yaml
+  - podmonitor.yaml
 namespace: cloudflare
 configMapGenerator:
   - name: cloudflared-config

@@ -34,6 +34,10 @@ spec:
             - run
             - --token
             - $(TUNNEL_TOKEN)
+          ports:
+            - name: metrics   # scraped by podmonitor.yaml
+              containerPort: 2000
+              protocol: TCP
           volumeMounts:
             - name: config
               mountPath: /etc/cloudflared/config

@@ -23,6 +23,8 @@ resources:
   - talos-fstrim-daemonset.yaml   # weekly fstrim of every node, so the Proxmox thin pools get freed blocks back
   - cilium-envoy-podmonitor.yaml
   - cilium-envoy-alerts.yaml
+  - gateway-traffic.yaml             # per-app requests/bytes/5xx via cilium-envoy + cloudflared; GatewayBackend5xxHigh, CloudflaredTunnelDown
+  - gateway-traffic-dashboard.yaml   # Grafana "Gateway traffic"
   - oncall-demo-alerts.yaml   # OncallDemoPodCrashLooping, investigated by Lots (applications/lots/README.md)
 
 helmCharts:

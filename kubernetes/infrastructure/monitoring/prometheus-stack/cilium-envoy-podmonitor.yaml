@@ -32,5 +32,20 @@ spec:
         # would blow up Prometheus cardinality and disk for no benefit.
         - sourceLabels: [__name__]
           regex: >-
-            envoy_(listener_manager_total_listeners_active|server_live|server_state|listener_manager_lds_update_(success|failure|rejected))
+            envoy_(listener_manager_total_listeners_active|server_live|server_state|listener_manager_lds_update_(success|failure|rejected)|cluster_upstream_rq_xx|cluster_upstream_cx_(rx|tx)_bytes_total)
           action: keep
+        # Per-backend traffic (gateway-traffic.yaml, dashboard "Gateway traffic"):
+        # keep the envoy_cluster_* series only for Gateway API backends
+        # ("gateway/cilium-gateway-<external|internal>/<ns>_<svc>_<port>"), not
+        # Envoy's own admin/egress/xDS clusters. RE2 has no negative lookahead,
+        # so mark the wanted series in a temp label and drop the unmarked ones.
+        - sourceLabels: [__name__, envoy_cluster_name]
+          regex: "envoy_cluster_.+;gateway/.+"
+          targetLabel: __tmp_gateway_backend
+          replacement: "1"
+          action: replace
+        - sourceLabels: [__name__, __tmp_gateway_backend]
+          regex: "envoy_cluster_.+;"
+          action: drop
+        - regex: __tmp_gateway_backend
+          action: labeldrop
