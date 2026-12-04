@@ -172,6 +172,21 @@ Invoke-WebRequest -Uri https://argo.rosenvall.se -Method Head
 - `https://seerr.rosenvall.se` uses Authentik through `oauth2-proxy`.
 - `https://plex.rosenvall.se` routes directly to Plex for browser, native client, and cast access.
 
+## Cloudflare Bot Settings
+
+- **Bot Fight Mode is off on purpose** (since Sept 2026). On the free plan it
+  cannot be skipped per host or path, and it answers machine callers with a
+  Managed Challenge they cannot solve. It broke the Slack slash command and
+  ElevenLabs webhooks on `oncall.rosenvall.se` ("the app did not respond"), and
+  it would hit every other non-browser caller the same way: the Home Assistant
+  companion app on `ha.rosenvall.se`, webhooks into weft/Lots, API clients.
+  Keep it off unless the zone moves to Pro (Super Bot Fight Mode can be skipped
+  with a WAF rule).
+- Safe to keep on: **Block AI bots** and the **managed robots.txt** (they only
+  touch verified AI crawlers), and WAF custom rules scoped to browser-only hosts.
+- Traffic, countries and threat counts per country: Grafana "Gateway traffic",
+  row "Cloudflare edge" (`monitoring/prometheus-stack/cloudflare-analytics-exporter.yaml`).
+
 ## Implementation Notes
 
 - [Cloudflared component README](../../kubernetes/infrastructure/network/cloudflared/README.md)
