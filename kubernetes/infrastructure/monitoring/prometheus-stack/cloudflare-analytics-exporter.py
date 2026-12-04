@@ -35,7 +35,7 @@ zone_id = None
 
 
 def log(msg):
-    print(f"{dt.datetime.utcnow().isoformat()}Z zone={ZONE_NAME} {msg}", flush=True)
+    print(f"{dt.datetime.now(dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')} zone={ZONE_NAME} {msg}", flush=True)
 
 
 def call(url, payload=None):
