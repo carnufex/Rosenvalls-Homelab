@@ -25,7 +25,14 @@ resources:
   - cilium-envoy-alerts.yaml
   - gateway-traffic.yaml             # per-app requests/bytes/5xx via cilium-envoy + cloudflared; GatewayBackend5xxHigh, CloudflaredTunnelDown
   - gateway-traffic-dashboard.yaml   # Grafana "Gateway traffic"
+  - cloudflare-analytics-exporter.yaml   # countries/hosts from Cloudflare GraphQL analytics
   - oncall-demo-alerts.yaml   # OncallDemoPodCrashLooping, investigated by Lots (applications/lots/README.md)
+
+configMapGenerator:
+  - name: cloudflare-analytics-exporter
+    namespace: monitoring   # must match the Deployment, or kustomize won't rewrite its volume to the hashed name
+    files:
+      - exporter.py=cloudflare-analytics-exporter.py
 
 helmCharts:
   - name: kube-prometheus-stack

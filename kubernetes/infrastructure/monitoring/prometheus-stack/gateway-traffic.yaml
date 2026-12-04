@@ -94,3 +94,22 @@ spec:
               kubectl -n cloudflare logs deploy/cloudflared and the
               cloudflared-secret ExternalSecret (Bitwarden token), then follow the
               cloudflare-gateway-routing skill.
+        # The Cloudflare analytics exporter (cloudflare-analytics-exporter.yaml)
+        # has not fetched data for an hour: countries/hosts on the dashboard are
+        # stale. Usually the token lost Zone > Analytics > Read, or got rotated.
+        - alert: CloudflareAnalyticsExporterStale
+          expr: >-
+            time() - max(cloudflare_exporter_last_success_timestamp_seconds) > 3600
+            or absent(cloudflare_exporter_last_success_timestamp_seconds)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Cloudflare analytics exporter has no fresh data"
+            description: >-
+              cloudflare-analytics-exporter in namespace monitoring has not
+              fetched Cloudflare analytics for over an hour. Its log names the
+              failing query and Cloudflare's error:
+              kubectl -n monitoring logs deploy/cloudflare-analytics-exporter.
+              A permission error means the Bitwarden "Cloudflare" token lacks
+              Zone > Analytics > Read.

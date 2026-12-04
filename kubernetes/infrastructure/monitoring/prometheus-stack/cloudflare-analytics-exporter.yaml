@@ -1,0 +1,167 @@
+# Cloudflare zone analytics (countries, hosts, edge status, threats) as
+# Prometheus metrics; the only source of visitor countries, since the tunnel
+# hides client IPs from the cluster. Script: cloudflare-analytics-exporter.py.
+# Dashboard: "Gateway traffic" (gateway-traffic-dashboard.yaml). Alert:
+# CloudflareAnalyticsExporterStale (gateway-traffic.yaml).
+# Logs: kubectl -n monitoring logs deploy/cloudflare-analytics-exporter
+#   (one line per failed query: "query=<name> error=<Cloudflare message>").
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: cloudflare-analytics-token
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: bitwarden-secretsmanager
+  target:
+    name: cloudflare-analytics-token
+    creationPolicy: Owner
+  data:
+    # Bitwarden "Cloudflare": the cert-manager DNS token (cert-manager/
+    # cloudflare-secret.yaml), with Zone > Analytics > Read added 2026-12-04.
+    # Swap for a dedicated read-only token (Zone:Read + Analytics:Read) to keep
+    # DNS-edit rights out of this namespace.
+    - secretKey: token
+      remoteRef:
+        key: f007c979-b1f3-4a69-83cf-b39f0089f93d
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflare-analytics-exporter
+  namespace: monitoring
+  labels:
+    app: cloudflare-analytics-exporter
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: cloudflare-analytics-exporter
+  template:
+    metadata:
+      labels:
+        app: cloudflare-analytics-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-I", "-u", "/app/exporter.py"]
+          env:
+            - name: CF_ZONE_NAME
+              value: rosenvall.se
+            - name: POLL_SECONDS
+              value: "300"
+            - name: CF_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflare-analytics-token
+                  key: token
+          ports:
+            - name: metrics
+              containerPort: 9101
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: metrics
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 5m
+              memory: 32Mi
+            limits:
+              cpu: 100m
+              memory: 96Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: app
+              mountPath: /app
+              readOnly: true
+      volumes:
+        - name: app
+          configMap:
+            name: cloudflare-analytics-exporter
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cloudflare-analytics-exporter
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app: cloudflare-analytics-exporter
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 120s
+---
+# The pod holds a Cloudflare API token: it may only reach DNS and
+# api.cloudflare.com, and only Prometheus may scrape it.
+# Debug drops: hubble observe -n monitoring --pod cloudflare-analytics-exporter --verdict DROPPED
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cloudflare-analytics-exporter
+  namespace: monitoring
+spec:
+  endpointSelector:
+    matchLabels:
+      app: cloudflare-analytics-exporter
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9101"
+              protocol: TCP
+    # kubelet probes
+    - fromEntities:
+        - host
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s:k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: api.cloudflare.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
