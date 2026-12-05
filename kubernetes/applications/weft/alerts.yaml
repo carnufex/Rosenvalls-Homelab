@@ -69,6 +69,12 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftclusterfull"
             summary: "Sessions of {{ $labels.team }} could not start: the cluster has no room for their pods"
+        - alert: WeftWorkspaceSetupFailing
+          expr: sum by (team, repo) (increase(weft_session_setup_total{result=~"failed|timeout"}[1h])) >= 2
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftworkspacesetupfailing"
+            summary: "The workspace setup of {{ $labels.team }}'s {{ $labels.repo }} failed or ran out of time twice or more in an hour; its sessions start on a workspace that may not build"
         - alert: WeftGuardrailBlockStorm
           expr: max by (team, session_id, repo) (weft_session_guardrail_blocks_10m) > 10
           labels: { severity: info }
