@@ -31,7 +31,7 @@ spec:
         fsGroup: 1000
       initContainers:
         - name: prepare-wireguard-config-dir
-          image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls131@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
+          image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls132@sha256:46c207bbe7dfaec357eba677f9a636df0f0619a692323a88ba077f803328235c
           imagePullPolicy: IfNotPresent
           command:
             - /bin/sh
@@ -47,7 +47,7 @@ spec:
               mountPath: /config
       containers:
         - name: wireguard
-          image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls131@sha256:30fcd4e2d5793935e3e3d913e3e874ecee27bc2bf01b2cb824a5cb01e02a1043
+          image: lscr.io/linuxserver/wireguard:1.0.20260223-r0-ls132@sha256:46c207bbe7dfaec357eba677f9a636df0f0619a692323a88ba077f803328235c
           imagePullPolicy: IfNotPresent
           securityContext:
             privileged: true
