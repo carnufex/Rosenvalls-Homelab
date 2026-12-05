@@ -156,6 +156,12 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardsyncstale"
             summary: "{{ $labels.board }} has not synced into {{ $labels.team }}'s card mirror for over 15 minutes; cards and plans show old titles and states"
+        - alert: WeftBoardWriteFailing
+          expr: sum by (team, provider, op) (increase(weft_board_write_failures_total[30m])) > 3
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardwritefailing"
+            summary: "Weft's writes to {{ $labels.team }}'s {{ $labels.provider }} board ({{ $labels.op }}) keep failing; people there stop seeing what Weft does"
         # Weft's own previews live in namespaces pv-<repo>-<pr> and pv-<app>-s-<session>. Prometheus does not scrape Argo CD
         # here, so this reads kube-state-metrics: a Deployment short of replicas, or a namespace over 10 minutes old with no
         # pod but the sign-in proxy's (the chart never synced).
