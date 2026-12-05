@@ -69,6 +69,12 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftclusterfull"
             summary: "Sessions of {{ $labels.team }} could not start: the cluster has no room for their pods"
+        - alert: WeftAdminAuditFailing
+          expr: sum(increase(weft_admin_audit_failures_total[30m])) > 0
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftadminauditfailing"
+            summary: "An admin change in Weft was made but its audit row was not written; the Admin view's Changes list has a gap"
         - alert: WeftWorkspaceSetupFailing
           expr: sum by (team, repo) (increase(weft_session_setup_total{result=~"failed|timeout"}[1h])) >= 2
           labels: { severity: warning }
