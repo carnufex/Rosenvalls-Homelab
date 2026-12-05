@@ -70,11 +70,11 @@ spec:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftclusterfull"
             summary: "Sessions of {{ $labels.team }} could not start: the cluster has no room for their pods"
         - alert: WeftGuardrailBlockStorm
-          expr: sum by (team, session_id) (increase(weft_hook_decisions_total{decision="block"}[10m])) > 10
+          expr: max by (team, session_id, repo) (weft_session_guardrail_blocks_10m) > 10
           labels: { severity: info }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftguardrailblockstorm"
-            summary: "Session {{ $labels.session_id }} of {{ $labels.team }} keeps hitting guardrails; the agent may be looping"
+            summary: "Session {{ $labels.session_id }} of {{ $labels.team }} on {{ $labels.repo }} keeps hitting guardrails; the agent may be looping"
         - alert: WeftPrPreviewFailing
           expr: sum by (team) (increase(weft_pr_previews_total{result=~"build_failed|pr_degraded|pr_step_failed|poll_failed"}[1h])) >= 3
           labels: { severity: warning }
