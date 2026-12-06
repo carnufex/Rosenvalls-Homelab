@@ -21,8 +21,10 @@ spec:
           expr: envoy_listener_manager_total_listeners_active == 0
           for: 5m
           labels:
+            service: platform-ingress
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#ciliumenvoynolisteners"
             summary: "cilium-envoy on {{ $labels.node }} has no listeners"
             description: >-
               cilium-envoy on node {{ $labels.node }} has 0 active listeners — it
@@ -39,8 +41,10 @@ spec:
             or increase(envoy_listener_manager_lds_update_rejected[15m]) > 0
           for: 15m
           labels:
+            service: platform-ingress
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#ciliumenvoyldsupdatefailing"
             summary: "cilium-envoy on {{ $labels.node }} failing listener updates"
             description: >-
               cilium-envoy on node {{ $labels.node }} is failing or rejecting LDS
@@ -51,8 +55,10 @@ spec:
           expr: envoy_server_live != 1 or envoy_server_state != 0
           for: 10m
           labels:
+            service: platform-ingress
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#ciliumenvoynotlive"
             summary: "cilium-envoy on {{ $labels.node }} not live"
             description: >-
               cilium-envoy on node {{ $labels.node }} reports server_live!=1 or a
