@@ -1,0 +1,35 @@
+# Host metrics of the six Proxmox VE hosts: prometheus-node-exporter (Debian
+# package) on each host, installed by scripts/install-proxmox-node-exporter.ps1
+# with the RAPL collector (CPU package/DRAM/psys energy counters).
+#
+# job="proxmox-node", instance=host=<Proxmox node name>. Kept apart from the
+# Talos nodes' job="node-exporter" so the Kubernetes dashboards are not mixed up.
+# Alerts: ProxmoxNodeExporterDown, ProxmoxRaplCollectorFailing (proxmox-telemetry-rules.yaml).
+# A host added to the Proxmox cluster: run the install script for it and add it here.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: proxmox-node
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: proxmox-node
+  scrapeInterval: 30s
+  scrapeTimeout: 10s
+  staticConfigs:
+    - targets: ["192.168.1.111:9100"]
+      labels: {host: host1}
+    - targets: ["192.168.1.121:9100"]
+      labels: {host: desktop}
+    - targets: ["192.168.1.131:9100"]
+      labels: {host: clevoP150SM}   # physically an HP EliteDesk 800 G3 SFF
+    - targets: ["192.168.1.141:9100"]
+      labels: {host: htpc}
+    - targets: ["192.168.1.151:9100"]
+      labels: {host: elitedesk1}
+    - targets: ["192.168.1.161:9100"]
+      labels: {host: eliteDesk2}
+  relabelings:
+    - sourceLabels: [host]
+      targetLabel: instance

@@ -26,6 +26,11 @@ resources:
   - gateway-traffic.yaml             # per-app requests/bytes/5xx via cilium-envoy + cloudflared; GatewayBackend5xxHigh, CloudflaredTunnelDown
   - gateway-traffic-dashboard.yaml   # Grafana "Gateway traffic"
   - cloudflare-analytics-exporter.yaml   # countries/hosts from Cloudflare GraphQL analytics
+  - proxmox-node-exporter-scrape.yaml   # node_exporter on the Proxmox hosts (scripts/install-proxmox-node-exporter.ps1)
+  - proxmox-pve-exporter.yaml           # Proxmox VE API: nodes, guests, storage
+  - proxmox-telemetry-rules.yaml        # host:rapl_power_watts:rate5m; ProxmoxHostDown, ProxmoxGuestDown, exporter-down alerts
+  - proxmox-energy-dashboard.yaml       # Grafana "Proxmox energy" (W now, kWh per day/month)
+  - prometheus-longterm.yaml            # 400-day Prometheus for the power series (kWh per month)
   - oncall-demo-alerts.yaml   # OncallDemoPodCrashLooping, investigated by Lots (applications/lots/README.md)
 
 configMapGenerator:
