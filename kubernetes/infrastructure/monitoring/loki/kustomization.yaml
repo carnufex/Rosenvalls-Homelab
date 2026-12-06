@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Loki 3, single binary on the filesystem (TSDB index, schema v13), a week of logs. Grafana Alloy (../alloy) ships every pod's
+# logs and the cluster's events here; apps may also send OTLP logs through the OpenTelemetry Collector (/otlp).
+# Replaced loki-stack (Loki 2.6 + promtail) on 2026-12-06 (carnufex/Rosenvalls-Homelab#58).
+resources:
+  - datasource.yaml
+  - alerts.yaml
+
+helmCharts:
+  - name: loki
+    repo: https://grafana.github.io/helm-charts
+    version: 7.7.0
+    releaseName: loki
+    namespace: monitoring
+    valuesFile: values.yaml
+    # The chart renders its ServiceMonitor only when it sees the Prometheus Operator's API.
+    apiVersions:
+      - monitoring.coreos.com/v1/ServiceMonitor

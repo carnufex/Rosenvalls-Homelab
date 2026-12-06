@@ -1,0 +1,23 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Grafana Alloy ships logs to Loki (../loki), replacing promtail (carnufex/Rosenvalls-Homelab#58):
+# - alloy: a DaemonSet that tails every pod's log files on its own node (/var/log/pods), positions kept on the host so a
+#   restart does not re-send old lines;
+# - alloy-events: one replica that ships the cluster's Kubernetes events (job integrations/kubernetes/eventhandler), so each
+#   event is sent once.
+# Labels on every stream: namespace, pod, container, node, app, service_name (docs/runbooks/README.md, the alert contract,
+# uses the namespace as the service).
+helmCharts:
+  - name: alloy
+    repo: https://grafana.github.io/helm-charts
+    version: 1.16.0
+    releaseName: alloy
+    namespace: monitoring
+    valuesFile: values.yaml
+  - name: alloy
+    repo: https://grafana.github.io/helm-charts
+    version: 1.16.0
+    releaseName: alloy-events
+    namespace: monitoring
+    valuesFile: values-events.yaml

@@ -1,0 +1,44 @@
+fullnameOverride: alloy-events
+
+# The DaemonSet release (values.yaml) installs the chart's CRDs.
+crds:
+  create: false
+
+alloy:
+  enableReporting: false
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  configMap:
+    content: |
+      // The cluster's Kubernetes events, once (a single replica), as log lines in Loki.
+      loki.source.kubernetes_events "events" {
+        job_name   = "integrations/kubernetes/eventhandler"
+        log_format = "logfmt"
+        forward_to = [loki.process.events.receiver]
+      }
+
+      loki.process "events" {
+        stage.static_labels {
+          values = { cluster = "homelab", service_name = "kubernetes-events" }
+        }
+        forward_to = [loki.write.default.receiver]
+      }
+
+      loki.write "default" {
+        endpoint {
+          url = "http://loki.monitoring.svc:3100/loki/api/v1/push"
+        }
+      }
+
+controller:
+  type: deployment
+  replicas: 1
+
+serviceMonitor:
+  enabled: true
+  additionalLabels:
+    release: kube-prometheus-stack

@@ -31,6 +31,6 @@ One heading per alert, named exactly as the alert. Under it:
 - [ingress.md](ingress.md): Cilium envoy, the gateways, Cloudflare (`CiliumEnvoy*`, `Gateway*`, `Cloudflare*`)
 - [database.md](database.md): CloudNativePG (`CNPG*`)
 - [proxmox.md](proxmox.md): the Proxmox hosts and guests (`Proxmox*`)
-- [monitoring.md](monitoring.md): the monitoring stack itself (`PrometheusLongterm*`)
+- [monitoring.md](monitoring.md): the monitoring stack itself (`PrometheusLongterm*`, `Loki*`, `Alloy*`)
 - [lots.md](lots.md): Lots itself (`Lots*`)
 - weft: [RUNBOOK.md in carnufex/weft](https://weft.rosenvall.se/docs/RUNBOOK.md)

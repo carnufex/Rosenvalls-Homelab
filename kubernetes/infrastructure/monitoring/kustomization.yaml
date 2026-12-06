@@ -3,6 +3,8 @@ kind: Kustomization
 resources:
   - metrics-server
   - prometheus-stack
-  - loki-stack
+  - loki-stack   # read-only until 2026-12-13, then removed (#58)
+  - loki
+  - alloy
   - tempo
   - otel-collector
