@@ -166,6 +166,15 @@ spec:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcireportrefused"
             summary: "CI or e2e reports of {{ $labels.team }} are refused: a pipeline sends a token that is not its repo's, so its PRs never pass ci-green"
             runbook: "logs: msg=ci.token_refused with team and repos"
+        # The migration switch WEFT_CI_GLOBAL_TOKEN=1 is on and a pipeline sent the shared key: while that works, one leaked key
+        # reports green CI for every repo of every team. The switch should be off here; one use is enough.
+        - alert: WeftCiGlobalTokenUsed
+          expr: sum by (team) (increase(weft_ci_reports_total{result="global_token"}[30m])) > 0
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftciglobaltokenused"
+            summary: "A pipeline of {{ $labels.team }} reports CI with the shared key (WEFT_CI_GLOBAL_TOKEN is on): one leaked key reports green CI for every repo"
+            runbook: "logs: msg=ci.global_token_used with team and repos"
         # weft_meeting_wait_seconds is 0 while no meeting waits, so a GPU PC that is off without a meeting does not page.
         - alert: WeftVoiceDown
           expr: max by (team) (weft_meeting_wait_seconds) > 7200
