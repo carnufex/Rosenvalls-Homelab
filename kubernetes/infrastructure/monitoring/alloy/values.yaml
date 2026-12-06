@@ -87,6 +87,12 @@ alloy:
         stage.label_drop {
           values = ["filename"]
         }
+        // Lines older than Loki keeps (7 days) would be refused with 400 and counted as dropped (AlloyLogsDropped): a new node,
+        // or a pod's first read of an old file, replays from the start of each file.
+        stage.drop {
+          older_than          = "167h"
+          drop_counter_reason = "older_than_retention"
+        }
         // No level label: Loki 3 detects a line's level itself (detected_level, structured metadata).
         stage.static_labels {
           values = { cluster = "homelab" }
