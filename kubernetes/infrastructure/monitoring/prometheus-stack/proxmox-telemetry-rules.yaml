@@ -1,0 +1,94 @@
+# Proxmox VE hosts: CPU energy recording rule and host/exporter alerts.
+# Sources: job proxmox-node (node_exporter on each host,
+# proxmox-node-exporter-scrape.yaml) and jobs proxmox-pve / proxmox-pve-node
+# (pve-exporter, proxmox-pve-exporter.yaml). Dashboard: "Proxmox energy"
+# (proxmox-energy-dashboard.yaml); long-term copy: prometheus-longterm.yaml.
+#
+# Energy source: none of the hosts has a BMC/IPMI, a UPS or a metering smart
+# plug (checked 2026-12-06), so the only measured power is Intel RAPL — CPU
+# package + DRAM, or psys (platform) where the CPU has it (HP EliteDesk 800 G3).
+# It is NOT wall power: PSU losses, disks, fans and the board are missing.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: proxmox-telemetry
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: proxmox-energy.rules
+      interval: 1m
+      rules:
+        # Watts per host from the RAPL joule counters. psys (whole SoC platform)
+        # where the CPU reports it, else package + DRAM. rapl_source says which.
+        # The counters wrap every few hours; rate() treats a wrap as a reset.
+        - record: host:rapl_power_watts:rate5m
+          expr: >-
+            label_replace(
+              sum by (host) (rate(node_rapl_joules_total{job="proxmox-node", rapl_zone="psys"}[5m])),
+              "rapl_source", "psys", "", "")
+            or on (host)
+            label_replace(
+              sum by (host) (rate(node_rapl_joules_total{job="proxmox-node", rapl_zone=~"package|dram"}[5m])),
+              "rapl_source", "package+dram", "", "")
+
+    - name: proxmox-hosts
+      rules:
+        # pve_up{id="node/<name>"}: corosync's view of the node. The whole host
+        # (and every VM on it) is gone, not just an exporter.
+        - alert: ProxmoxHostDown
+          expr: pve_up{job="proxmox-pve", id=~"node/.+"} == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Proxmox host {{ $labels.id }} is offline"
+            description: "The Proxmox cluster has seen {{ $labels.id }} offline for 5 minutes; its VMs (Talos nodes, HAOS on clevoP150SM) are down with it. Check power/network of the machine, then `pvecm status` on another host."
+        - alert: ProxmoxClusterNotQuorate
+          expr: pve_cluster_info{job="proxmox-pve", quorate!="1"}
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Proxmox cluster has lost quorum"
+            description: "Cluster {{ $labels.id }} is not quorate: no VM can be started, changed or migrated. Run `pvecm status` on a host."
+        # Guest flagged "start at boot" that is not running. Talos VMs also show
+        # up as NotReady nodes; this is the only alert for HAOS (VM 100).
+        - alert: ProxmoxGuestDown
+          expr: >-
+            (pve_up{job="proxmox-pve", id=~"(qemu|lxc)/.+"} == 0)
+            and on (id) (pve_onboot_status{job="proxmox-pve-node"} == 1)
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Proxmox guest {{ $labels.id }} is not running"
+            description: "{{ $labels.id }} has onboot=1 but has not been running for 10 minutes. `qm status <vmid>` / `qm start <vmid>` on its host (see pve_guest_info{id=\"{{ $labels.id }}\"} for the node)."
+        - alert: ProxmoxNodeExporterDown
+          expr: >-
+            up{job="proxmox-node"} == 0
+            unless on (host)
+            label_replace(pve_up{job="proxmox-pve", id=~"node/.+"} == 0, "host", "$1", "id", "node/(.+)")
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "node_exporter on Proxmox host {{ $labels.host }} is not answering"
+            description: "Prometheus cannot scrape {{ $labels.host }}:9100 for 10 minutes while the host itself is up. `systemctl status prometheus-node-exporter` on the host; reinstall with scripts/install-proxmox-node-exporter.ps1 -Hosts <ip>."
+        - alert: ProxmoxPveExporterDown
+          expr: up{job=~"proxmox-pve|proxmox-pve-node"} == 0 or absent(up{job="proxmox-pve"})
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "pve-exporter cannot read the Proxmox API ({{ $labels.job }} {{ $labels.instance }})"
+            description: "No Proxmox VE API metrics for 10 minutes, so ProxmoxHostDown/ProxmoxGuestDown are blind. `kubectl -n monitoring logs deploy/pve-exporter`; a 401 means the token root@pam!monitoring was revoked (Bitwarden proxmox-monitoring-token)."
+        - alert: ProxmoxRaplCollectorFailing
+          expr: node_scrape_collector_success{job="proxmox-node", collector="rapl"} == 0
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "No energy reading from Proxmox host {{ $labels.host }}"
+            description: "node_exporter's RAPL collector fails on {{ $labels.host }}, so its power/kWh panels are empty. Usually energy_uj lost its read access: check the systemd drop-in prometheus-node-exporter.service.d/10-homelab-rapl.conf (CAP_DAC_READ_SEARCH)."

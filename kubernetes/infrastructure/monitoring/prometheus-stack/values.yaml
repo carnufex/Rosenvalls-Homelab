@@ -15,6 +15,34 @@ grafana:
   testFramework:
     enabled: false
 
+  # Community dashboards from grafana.com, downloaded by the chart's
+  # download-dashboards init container at Grafana start (pinned revisions).
+  # Own dashboards are ConfigMaps labelled grafana_dashboard (sidecar).
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: proxmox
+          orgId: 1
+          folder: Proxmox
+          type: file
+          disableDeletion: true
+          editable: false
+          options:
+            path: /var/lib/grafana/dashboards/proxmox
+  dashboards:
+    proxmox:
+      # pve-exporter (job proxmox-pve): nodes, guests, storage.
+      proxmox-via-prometheus:
+        gnetId: 10347
+        revision: 5
+        datasource: Prometheus
+      # node_exporter on the Proxmox hosts: pick job=proxmox-node.
+      node-exporter-full:
+        gnetId: 1860
+        revision: 46
+        datasource: Prometheus
+
   admin:
     existingSecret: grafana-admin-credentials
     userKey: admin-user

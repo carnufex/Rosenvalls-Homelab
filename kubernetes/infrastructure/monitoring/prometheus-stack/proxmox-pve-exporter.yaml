@@ -1,0 +1,225 @@
+# Proxmox VE API metrics (cluster quorum, node online state, every VM/CT's
+# CPU/memory/disk/network, storage pools) via prometheus-pve-exporter.
+# Grafana: "Proxmox via Prometheus" (grafana.com 10347, values.yaml).
+# Alerts: ProxmoxPveExporterDown, ProxmoxHostDown, ProxmoxGuestDown, ProxmoxClusterNotQuorate
+# (proxmox-telemetry-rules.yaml).
+# Logs: kubectl -n monitoring logs deploy/pve-exporter (one line per failed API call).
+#
+# Auth: the read-only token root@pam!monitoring (PVEAuditor on /), the same
+# Bitwarden entry the proxmox-storage-alert CronJob uses.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: pve-exporter-config
+  namespace: monitoring
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: bitwarden-secretsmanager
+  target:
+    name: pve-exporter-config
+    creationPolicy: Owner
+    template:
+      engineVersion: v2
+      data:
+        # token = "root@pam!monitoring=<uuid>"; the PVE API serves a self-signed cert.
+        pve.yml: |
+          default:
+            user: {{ .token | splitList "!" | first }}
+            token_name: {{ .token | splitList "=" | first | splitList "!" | last }}
+            token_value: {{ .token | splitList "=" | last }}
+            verify_ssl: false
+  data:
+    - secretKey: token
+      remoteRef:
+        key: 5fd127d5-a183-4a36-9049-b4860128b68d   # proxmox-monitoring-token
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pve-exporter
+  namespace: monitoring
+  labels:
+    app: pve-exporter
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: pve-exporter
+  template:
+    metadata:
+      labels:
+        app: pve-exporter
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: exporter
+          image: prompve/prometheus-pve-exporter:3.12.0@sha256:e49466559449074596e762dd09c9a76c9be9b6a1ffacf7bc8ceb827169cb180e
+          imagePullPolicy: IfNotPresent
+          args:
+            - --config.file=/etc/pve-exporter/pve.yml
+            - --web.listen-address=:9221
+          ports:
+            - name: metrics
+              containerPort: 9221
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: metrics
+            periodSeconds: 30
+          livenessProbe:
+            tcpSocket:
+              port: metrics
+            periodSeconds: 30
+            failureThreshold: 4
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: config
+              mountPath: /etc/pve-exporter
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: pve-exporter-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pve-exporter
+  namespace: monitoring
+  labels:
+    app: pve-exporter
+spec:
+  selector:
+    app: pve-exporter
+  ports:
+    - name: metrics
+      port: 9221
+      targetPort: metrics
+---
+# Multi-target exporter: Prometheus asks pve-exporter for /pve?target=<host>.
+# proxmox-pve: the cluster collector, which returns every node and guest of
+#   the whole PVE cluster, so one target is enough (host1 = the API endpoint
+#   tofu uses too).
+# proxmox-pve-node: the node collector per host, for per-guest onboot flags
+#   (ProxmoxGuestDown) and the PVE version; it needs every host as a target.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: proxmox-pve
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: proxmox-pve
+  scrapeInterval: 60s
+  scrapeTimeout: 30s
+  metricsPath: /pve
+  params:
+    module: ["default"]
+    cluster: ["1"]
+    node: ["0"]
+  staticConfigs:
+    - targets: ["192.168.1.111"]
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - sourceLabels: [__param_target]
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: pve-exporter.monitoring.svc:9221
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: proxmox-pve-node
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: proxmox-pve-node
+  scrapeInterval: 120s
+  scrapeTimeout: 30s
+  metricsPath: /pve
+  params:
+    module: ["default"]
+    cluster: ["0"]
+    node: ["1"]
+  staticConfigs:
+    - targets: ["192.168.1.111"]
+      labels: {host: host1}
+    - targets: ["192.168.1.121"]
+      labels: {host: desktop}
+    - targets: ["192.168.1.131"]
+      labels: {host: clevoP150SM}
+    - targets: ["192.168.1.141"]
+      labels: {host: htpc}
+    - targets: ["192.168.1.151"]
+      labels: {host: elitedesk1}
+    - targets: ["192.168.1.161"]
+      labels: {host: eliteDesk2}
+  relabelings:
+    - sourceLabels: [__address__]
+      targetLabel: __param_target
+    - sourceLabels: [host]
+      targetLabel: instance
+    - targetLabel: __address__
+      replacement: pve-exporter.monitoring.svc:9221
+---
+# The pod holds a Proxmox API token: it may only reach DNS and the Proxmox
+# API on the hosts, and only Prometheus may scrape it.
+# Debug drops: hubble observe -n monitoring --pod pve-exporter --verdict DROPPED
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: pve-exporter
+  namespace: monitoring
+spec:
+  endpointSelector:
+    matchLabels:
+      app: pve-exporter
+  ingress:
+    - fromEndpoints:
+        - matchLabels:
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9221"
+              protocol: TCP
+    # kubelet probes
+    - fromEntities:
+        - host
+  egress:
+    - toCIDR:
+        - 192.168.1.111/32
+        - 192.168.1.121/32
+        - 192.168.1.131/32
+        - 192.168.1.141/32
+        - 192.168.1.151/32
+        - 192.168.1.161/32
+      toPorts:
+        - ports:
+            - port: "8006"
+              protocol: TCP

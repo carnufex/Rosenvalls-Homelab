@@ -1,0 +1,182 @@
+# Long-term Prometheus: a second, tiny Prometheus that keeps a few low-volume
+# series for 400 days. The main Prometheus keeps 3 days (values.yaml; its TSDB
+# is ~5 GiB for that on tight Longhorn storage), too short for kWh per month.
+#
+# It federates, once a minute, only series matched below from the main
+# Prometheus (today: the per-host power gauge host:rapl_power_watts:rate5m,
+# ~6 series). Add a match[] here to keep another low-cardinality series long.
+# Grafana datasource "Prometheus long-term" (uid prometheus-longterm).
+#
+# 3 am: PrometheusLongtermDown (main Prometheus scrapes this one) and
+# PrometheusLongtermFederationFailing (this one's own rule, sent to the shared
+# Alertmanager). Logs: kubectl -n monitoring logs prometheus-prometheus-longterm-0 -c prometheus
+apiVersion: monitoring.coreos.com/v1
+kind: Prometheus
+metadata:
+  name: prometheus-longterm
+  namespace: monitoring
+spec:
+  # Same image as the chart's main Prometheus (kube-prometheus-stack 93.11.1); bump together.
+  image: quay.io/prometheus/prometheus:v3.16.0-distroless
+  version: v3.16.0
+  replicas: 1
+  retention: 400d
+  retentionSize: 1500MB
+  scrapeInterval: 60s
+  evaluationInterval: 60s
+  externalLabels:
+    prometheus: monitoring/prometheus-longterm
+  # Only the ScrapeConfigs/PrometheusRules labelled for it; never the chart's
+  # ServiceMonitors/PodMonitors (nil selectors select nothing).
+  scrapeConfigSelector:
+    matchLabels:
+      prometheus: longterm
+  ruleSelector:
+    matchLabels:
+      prometheus: longterm
+  alerting:
+    alertmanagers:
+      - apiVersion: v2
+        name: kube-prometheus-stack-alertmanager
+        namespace: monitoring
+        pathPrefix: /
+        port: http-web
+  securityContext:
+    fsGroup: 2000
+    runAsGroup: 2000
+    runAsNonRoot: true
+    runAsUser: 1000
+    seccompProfile:
+      type: RuntimeDefault
+  resources:
+    requests:
+      cpu: 20m
+      memory: 96Mi
+    limits:
+      cpu: 300m
+      memory: 384Mi
+  storage:
+    volumeClaimTemplate:
+      spec:
+        storageClassName: longhorn-observability-single
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus-longterm
+  namespace: monitoring
+  labels:
+    app: prometheus-longterm
+spec:
+  selector:
+    app.kubernetes.io/name: prometheus
+    operator.prometheus.io/name: prometheus-longterm
+  ports:
+    - name: http-web
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: federate-main
+  namespace: monitoring
+  labels:
+    prometheus: longterm
+spec:
+  jobName: federate-main
+  scrapeInterval: 60s
+  scrapeTimeout: 20s
+  honorLabels: true
+  metricsPath: /federate
+  params:
+    match[]:
+      - '{__name__="host:rapl_power_watts:rate5m"}'
+  staticConfigs:
+    - targets: ["kube-prometheus-stack-prometheus.monitoring.svc:9090"]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: prometheus-longterm-self
+  namespace: monitoring
+  labels:
+    prometheus: longterm
+spec:
+  groups:
+    - name: prometheus-longterm
+      rules:
+        - alert: PrometheusLongtermFederationFailing
+          expr: up{job="federate-main"} == 0 or absent(up{job="federate-main"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Long-term Prometheus cannot federate from the main Prometheus"
+            description: "prometheus-longterm has not scraped /federate on kube-prometheus-stack-prometheus for 15 minutes; the kWh history gets a gap. Check Status > Targets on prometheus-longterm (kubectl -n monitoring port-forward svc/prometheus-longterm 9090)."
+        - alert: PrometheusLongtermNoPowerSeries
+          expr: absent(host:rapl_power_watts:rate5m)
+          for: 30m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Long-term Prometheus receives no host power series"
+            description: "Federation works but carries no host:rapl_power_watts:rate5m: the recording rule (proxmox-telemetry-rules.yaml) or the proxmox-node scrape is broken in the main Prometheus."
+---
+# Main Prometheus watches the long-term one.
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: ScrapeConfig
+metadata:
+  name: prometheus-longterm
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  jobName: prometheus-longterm
+  scrapeInterval: 60s
+  staticConfigs:
+    - targets: ["prometheus-longterm.monitoring.svc:9090"]
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: prometheus-longterm-watch
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: prometheus-longterm-watch
+      rules:
+        - alert: PrometheusLongtermDown
+          expr: up{job="prometheus-longterm"} == 0 or absent(up{job="prometheus-longterm"})
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Long-term Prometheus is down"
+            description: "prometheus-longterm (400-day energy history) has not answered for 15 minutes. kubectl -n monitoring get pod prometheus-prometheus-longterm-0; its PVC is Longhorn single-replica."
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-longterm-datasource
+  namespace: monitoring
+  labels:
+    grafana_datasource: "1"
+data:
+  prometheus-longterm-datasource.yaml: |-
+    apiVersion: 1
+    datasources:
+      - name: Prometheus long-term
+        type: prometheus
+        uid: prometheus-longterm
+        url: http://prometheus-longterm.monitoring.svc:9090
+        access: proxy
+        isDefault: false
+        jsonData:
+          timeInterval: 60s

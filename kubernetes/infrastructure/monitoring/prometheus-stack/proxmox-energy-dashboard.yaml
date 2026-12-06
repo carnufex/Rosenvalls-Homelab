@@ -1,0 +1,462 @@
+# Grafana dashboard "Proxmox energy": CPU power (W) now and over time, and
+# kWh per host per day / today / this month / last 30 days. Built on the
+# recording rule host:rapl_power_watts:rate5m (proxmox-telemetry-rules.yaml);
+# the kWh panels read "Prometheus long-term" (prometheus-longterm.yaml) since the
+# main Prometheus keeps only 3 days. Generated JSON; edit in Grafana, export,
+# paste back.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: proxmox-energy-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+data:
+  proxmox-energy.json: |-
+    {
+      "title": "Proxmox energy",
+      "uid": "proxmox-energy",
+      "tags": [
+        "proxmox",
+        "energy",
+        "homelab"
+      ],
+      "timezone": "browser",
+      "editable": true,
+      "schemaVersion": 39,
+      "refresh": "1m",
+      "time": {
+        "from": "now-24h",
+        "to": "now"
+      },
+      "annotations": {
+        "list": []
+      },
+      "templating": {
+        "list": []
+      },
+      "panels": [
+        {
+          "type": "text",
+          "title": "",
+          "options": {
+            "mode": "markdown",
+            "content": "**Source: Intel RAPL, not wall power.** None of the Proxmox hosts has a BMC/IPMI, a UPS or a metering plug, so these are the CPU's own energy counters: `psys` (platform) on the HP EliteDesks, CPU package + DRAM on desktop, host1 and htpc. PSU losses, disks, fans and the board are missing \u2014 expect the wall figure to be roughly 1.3\u20132\u00d7 higher. For true kWh, put a metering plug (e.g. Shelly Plug S Gen3) in front of each host. kWh panels read the *Prometheus long-term* datasource (400 days, history from 2026-12-06); days are UTC days."
+          },
+          "id": 1,
+          "gridPos": {
+            "x": 0,
+            "y": 0,
+            "w": 24,
+            "h": 3
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU power now (all hosts)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "refId": "A",
+              "expr": "sum(host:rapl_power_watts:rate5m)",
+              "legendFormat": "",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "watt",
+              "decimals": 0
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "value"
+          },
+          "id": 2,
+          "gridPos": {
+            "x": 0,
+            "y": 3,
+            "w": 6,
+            "h": 5
+          }
+        },
+        {
+          "type": "stat",
+          "title": "CPU power now per host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "refId": "A",
+              "expr": "sum by (host) (host:rapl_power_watts:rate5m)",
+              "legendFormat": "{{host}}",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "watt",
+              "decimals": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "value_and_name",
+            "orientation": "vertical"
+          },
+          "id": 3,
+          "gridPos": {
+            "x": 6,
+            "y": 3,
+            "w": 18,
+            "h": 5
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "CPU power per host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus"
+              },
+              "refId": "A",
+              "expr": "sum by (host, rapl_source) (host:rapl_power_watts:rate5m)",
+              "legendFormat": "{{host}} ({{rapl_source}})",
+              "editorMode": "code",
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "watt",
+              "custom": {
+                "stacking": {
+                  "mode": "normal"
+                },
+                "fillOpacity": 20,
+                "lineWidth": 1
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "mean",
+                "max",
+                "lastNotNull"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 4,
+          "gridPos": {
+            "x": 0,
+            "y": 8,
+            "w": 24,
+            "h": 9
+          }
+        },
+        {
+          "type": "bargauge",
+          "title": "kWh today",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-longterm"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "A",
+              "expr": "sum by (host) (sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "{{host}}",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "B",
+              "expr": "sum(sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "Total",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 2,
+              "min": 0,
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "valueMode": "text"
+          },
+          "timeFrom": "now/d",
+          "hideTimeOverride": false,
+          "id": 5,
+          "gridPos": {
+            "x": 0,
+            "y": 17,
+            "w": 8,
+            "h": 8
+          }
+        },
+        {
+          "type": "bargauge",
+          "title": "kWh this month",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-longterm"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "A",
+              "expr": "sum by (host) (sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "{{host}}",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "B",
+              "expr": "sum(sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "Total",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 2,
+              "min": 0,
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "valueMode": "text"
+          },
+          "timeFrom": "now/M",
+          "hideTimeOverride": false,
+          "id": 6,
+          "gridPos": {
+            "x": 8,
+            "y": 17,
+            "w": 8,
+            "h": 8
+          }
+        },
+        {
+          "type": "bargauge",
+          "title": "kWh last 30 days",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-longterm"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "A",
+              "expr": "sum by (host) (sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "{{host}}",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "B",
+              "expr": "sum(sum_over_time(host:rapl_power_watts:rate5m[$__range])) * 60 / 3600000",
+              "legendFormat": "Total",
+              "editorMode": "code",
+              "instant": true,
+              "range": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 2,
+              "min": 0,
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "blue"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ]
+            },
+            "orientation": "horizontal",
+            "displayMode": "basic",
+            "showUnfilled": true,
+            "valueMode": "text"
+          },
+          "timeFrom": "30d",
+          "hideTimeOverride": false,
+          "id": 7,
+          "gridPos": {
+            "x": 16,
+            "y": 17,
+            "w": 8,
+            "h": 8
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "kWh per day per host",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-longterm"
+          },
+          "interval": "1d",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-longterm"
+              },
+              "refId": "A",
+              "expr": "sum by (host) (sum_over_time(host:rapl_power_watts:rate5m[1d])) * 60 / 3600000",
+              "legendFormat": "{{host}}",
+              "editorMode": "code",
+              "range": true,
+              "interval": "1d"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "kwatth",
+              "decimals": 2,
+              "custom": {
+                "drawStyle": "bars",
+                "fillOpacity": 80,
+                "stacking": {
+                  "mode": "normal"
+                },
+                "lineWidth": 0
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "displayMode": "table",
+              "placement": "right",
+              "calcs": [
+                "sum",
+                "mean"
+              ]
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "timeFrom": "30d",
+          "id": 8,
+          "gridPos": {
+            "x": 0,
+            "y": 25,
+            "w": 24,
+            "h": 10
+          }
+        }
+      ]
+    }
