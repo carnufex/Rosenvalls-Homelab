@@ -148,6 +148,15 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftwebhookrejected"
             summary: "{{ $labels.provider }} webhooks for {{ $labels.team }} are rejected: the webhook secret does not match"
+        # A pipeline sent a token that is not its repo's (rotated, or pasted into the wrong repo): that repo's ci-green gate
+        # stays red and every PR of it waits at the merge gate. One refusal is enough; a request with no token is not counted.
+        - alert: WeftCiReportRefused
+          expr: sum by (team) (increase(weft_ci_reports_total{result="refused"}[30m])) > 0
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcireportrefused"
+            summary: "CI or e2e reports of {{ $labels.team }} are refused: a pipeline sends a token that is not its repo's, so its PRs never pass ci-green"
+            runbook: "logs: msg=ci.token_refused with team and repos"
         # weft_meeting_wait_seconds is 0 while no meeting waits, so a GPU PC that is off without a meeting does not page.
         - alert: WeftVoiceDown
           expr: max by (team) (weft_meeting_wait_seconds) > 7200
