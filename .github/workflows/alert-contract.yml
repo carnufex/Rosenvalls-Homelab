@@ -1,0 +1,25 @@
+# Every alert in kubernetes/ has a severity, a service and a runbook that exists (docs/runbooks/README.md).
+# Reads the repo only: no secrets, GitHub-hosted runner.
+name: alert-contract
+
+on:
+  push:
+    branches: [master]
+    paths: ["kubernetes/**", "docs/runbooks/**", "scripts/check-alert-contract.py", ".github/workflows/alert-contract.yml"]
+  pull_request:
+    paths: ["kubernetes/**", "docs/runbooks/**", "scripts/check-alert-contract.py", ".github/workflows/alert-contract.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.2
+      - run: python scripts/check-alert-contract.py

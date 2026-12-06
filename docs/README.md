@@ -16,6 +16,7 @@ Jump directly to a topic:
 - [Getting started](getting-started/README.md)
 - [Architecture](architecture/README.md)
 - [Operations](operations/README.md)
+- [Runbooks and the alert contract](runbooks/README.md): one entry per alert; every alert links its entry
 - [Disaster recovery](disaster-recovery/README.md)
 - [Scaling](scaling/README.md)
 - [Networking](networking/README.md)

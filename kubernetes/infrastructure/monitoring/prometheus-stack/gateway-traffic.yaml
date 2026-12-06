@@ -56,23 +56,31 @@ spec:
         # An app behind the gateway answers mostly 5xx. Apps that are paused on
         # purpose (every Deployment in the namespace scaled to 0, e.g. gatebound)
         # are skipped: their routes still exist, so bots get 503 forever.
+        # The Kubernetes Service is copied to `backend`: the rule's label `service` is the app (its namespace), per the alert
+        # contract (docs/runbooks/README.md), and replaces the series' own `service`.
         - alert: GatewayBackend5xxHigh
           expr: >-
-            (
-              sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"})
-                / sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m)
-              > 0.10
-            )
-            and sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"}) > 0.05
-            and on (namespace) (sum by (namespace) (kube_deployment_status_replicas_available) > 0)
+            label_replace(
+              (
+                (
+                  sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"})
+                    / sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m)
+                  > 0.10
+                )
+                and sum by (gateway, namespace, service) (homelab:gateway_requests:rate5m{code_class="5xx"}) > 0.05
+                and on (namespace) (sum by (namespace) (kube_deployment_status_replicas_available) > 0)
+              ),
+              "backend", "$1", "service", "(.*)")
           for: 15m
           labels:
+            service: '{{ $labels.namespace }}'
             severity: warning
           annotations:
-            summary: "{{ $labels.namespace }}/{{ $labels.service }} returns 5xx on {{ $value | humanizePercentage }} of requests ({{ $labels.gateway }} gateway)"
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#gatewaybackend5xxhigh"
+            summary: "{{ $labels.namespace }}/{{ $labels.backend }} returns 5xx on {{ $value | humanizePercentage }} of requests ({{ $labels.gateway }} gateway)"
             description: >-
               More than 10% of requests through gateway/{{ $labels.gateway }} to
-              {{ $labels.namespace }}/{{ $labels.service }} got a 5xx for 15 minutes.
+              {{ $labels.namespace }}/{{ $labels.backend }} got a 5xx for 15 minutes.
               503 with no pod restarts usually means no ready endpoints
               (kubectl -n {{ $labels.namespace }} get endpointslices); otherwise
               read the app's logs. Dashboard: Grafana "Gateway traffic".
@@ -84,8 +92,10 @@ spec:
             or absent(cloudflared_tunnel_ha_connections)
           for: 10m
           labels:
+            service: platform-ingress
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#cloudflaredtunneldown"
             summary: "cloudflared has no tunnel connections — public sites are down"
             description: >-
               No cloudflared pod in namespace cloudflare holds a connection to the
@@ -103,8 +113,10 @@ spec:
             or absent(cloudflare_exporter_last_success_timestamp_seconds)
           for: 30m
           labels:
+            service: platform-monitoring
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/ingress.md#cloudflareanalyticsexporterstale"
             summary: "Cloudflare analytics exporter has no fresh data"
             description: >-
               cloudflare-analytics-exporter in namespace monitoring has not

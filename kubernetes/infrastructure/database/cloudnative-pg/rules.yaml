@@ -11,10 +11,12 @@ spec:
     rules:
     - alert: CNPGClusterDegraded
       annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgclusterdegraded"
         description: Cluster {{ $labels.name }} in namespace {{ $labels.namespace }} is degraded.
         summary: CNPG Cluster Degraded
       expr: |
         cnpg_cluster_status_phase{phase="healthy"} != 1
       for: 5m
       labels:
+        service: '{{ $labels.namespace }}'
         severity: warning

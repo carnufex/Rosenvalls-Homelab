@@ -14,7 +14,7 @@ spec:
         - alert: WeftDown
           expr: absent(up{namespace="weft-system", service="weft-api"} == 1)
           for: 10m
-          labels: { severity: critical }
+          labels: { severity: critical, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftdown"
             summary: "Weft's API has not been scraped for 10 minutes (down, or its /metrics is broken)"
@@ -22,7 +22,7 @@ spec:
         # The process logged an exception nothing handled and kept serving every team: a bug, with its stack in the log.
         - alert: WeftProcessErrors
           expr: sum by (kind) (increase(weft_process_errors_total[15m])) > 0
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprocesserrors"
             summary: "Weft's API survived {{ $value | humanize }} unhandled {{ $labels.kind }} in 15 minutes; the stack is in its log"
@@ -31,7 +31,7 @@ spec:
         - alert: WeftGithubRateLow
           expr: max(weft_github_rate_remaining) < 0.1 * max(weft_github_rate_limit)
           for: 5m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftgithubratelow"
             summary: "Under 10% of the GitHub App's hourly rate limit is left ({{ $value | humanize }} requests)"
@@ -39,57 +39,57 @@ spec:
         - alert: WeftTeamBroken
           expr: max(weft_platform_teams_broken) > 0
           for: 5m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftteambroken"
             summary: "{{ $value }} Weft team(s) did not load; /healthz lists them under broken with the reason"
         - alert: WeftSessionStuck
           expr: max by (team, session_id, repo) (time() - weft_session_last_event_timestamp_seconds) > 1800
           for: 5m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftsessionstuck"
             summary: "Session {{ $labels.session_id }} of {{ $labels.team }} on {{ $labels.repo }} has had no event for 30 min"
         - alert: WeftApiErrors
           expr: sum by (team) (rate(weft_http_requests_total{status=~"5.."}[10m])) / clamp_min(sum by (team) (rate(weft_http_requests_total[10m])), 0.001) > 0.05
           for: 10m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftapierrors"
             summary: "Over 5% of Weft API requests of {{ $labels.team }} fail with 5xx"
         - alert: WeftBudgetNearlyUsed
           expr: weft_team_spend_today_usd > 0.8 * weft_team_daily_budget_usd
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftbudgetnearlyused"
             summary: "{{ $labels.team }} has used over 80% of today's agent budget; new sessions are refused at 100%"
         - alert: WeftClusterFull
           expr: sum by (team) (increase(weft_session_pods_unschedulable_total[30m])) > 0
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftclusterfull"
             summary: "Sessions of {{ $labels.team }} could not start: the cluster has no room for their pods"
         - alert: WeftAdminAuditFailing
           expr: sum(increase(weft_admin_audit_failures_total[30m])) > 0
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftadminauditfailing"
             summary: "An admin change in Weft was made but its audit row was not written; the Admin view's Changes list has a gap"
         - alert: WeftWorkspaceSetupFailing
           expr: sum by (team, repo) (increase(weft_session_setup_total{result=~"failed|timeout"}[1h])) >= 2
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftworkspacesetupfailing"
             summary: "The workspace setup of {{ $labels.team }}'s {{ $labels.repo }} failed or ran out of time twice or more in an hour; its sessions start on a workspace that may not build"
         - alert: WeftGuardrailBlockStorm
           expr: max by (team, session_id, repo) (weft_session_guardrail_blocks_10m) > 10
-          labels: { severity: info }
+          labels: { severity: info, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftguardrailblockstorm"
             summary: "Session {{ $labels.session_id }} of {{ $labels.team }} on {{ $labels.repo }} keeps hitting guardrails; the agent may be looping"
         - alert: WeftPrPreviewFailing
           expr: sum by (team) (increase(weft_pr_previews_total{result=~"build_failed|pr_degraded|pr_step_failed|poll_failed"}[1h])) >= 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprpreviewfailing"
             summary: "Pull request previews of {{ $labels.team }} fail to build or deploy"
@@ -97,54 +97,54 @@ spec:
           # Every e2e Job that ends failed counts (Weft logs preview.e2e_failed with repo, pr, sha, job, session_id):
           # failing scenarios (a regression, or a flaky one) as well as an agent that could not run at all.
           expr: sum by (team) (increase(weft_pr_previews_total{result="e2e_failed"}[1h])) > 3
-          labels: { severity: info }
+          labels: { severity: info, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#wefte2eagentfailing"
             summary: "e2e agent runs against {{ $labels.team }}'s PR previews failed more than 3 times in an hour"
         - alert: WeftPlanCheckFailing
           expr: sum by (team) (increase(weft_plan_checks_total{result="failed"}[1h])) >= 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftplancheckfailing"
             summary: "3 or more plan checks gave no verdict in an hour for {{ $labels.team }}; no agent starts from its board"
             runbook: "logs: msg=flow.check_failed with card, rev and error"
         - alert: WeftFindingFailing
           expr: sum by (team) (increase(weft_finding_failures_total[1h])) >= 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftfindingfailing"
             summary: "3 or more findings of {{ $labels.team }} did not become a card, or could not be read, in an hour"
             runbook: "logs: msg=finding.create_failed (card, finding, status, error) or msg=finding.unreadable (card, session_id)"
         - alert: WeftCardResumeStuck
           expr: max by (team) (weft_card_resume_wait_seconds) > 1800
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcardresumestuck"
             summary: "A card of {{ $labels.team }} is no longer blocked, and its agent has not gone on for over 30 minutes"
             runbook: "logs: msg=card.resume_failed with card, session_id, status and error"
         - alert: WeftCardBlockedLong
           expr: max by (team) (weft_card_blocked_seconds) > 604800
-          labels: { severity: info }
+          labels: { severity: info, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcardblockedlong"
             summary: "A card of {{ $labels.team }} has been blocked by another card for over a week"
             runbook: "logs: msg=card.blocked with card and blocker"
         - alert: WeftRiskRatingFailing
           expr: sum by (team) (increase(weft_risk_ratings_total{result="failed"}[1h])) >= 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftriskratingfailing"
             summary: "3 or more changes of {{ $labels.team }} got no risk rating in an hour; another person has to approve each"
             runbook: "logs: msg=risk.failed with session_id, head and error"
         - alert: WeftPrStoryFailing
           expr: sum by (team) (increase(weft_pr_stories_total{result="failed"}[1h])) >= 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprstoryfailing"
             summary: "3 or more PR change stories of {{ $labels.team }} failed in an hour"
         - alert: WeftWebhookRejected
           expr: sum by (team, provider) (increase(weft_webhooks_total{result="rejected"}[30m])) > 5
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftwebhookrejected"
             summary: "{{ $labels.provider }} webhooks for {{ $labels.team }} are rejected: the webhook secret does not match"
@@ -152,7 +152,7 @@ spec:
         # catches the change, but a webhook that always fails wastes every delivery and the provider may turn it off.
         - alert: WeftBoardWebhookFailing
           expr: sum by (team, provider) (increase(weft_webhooks_total{result="failed"}[30m])) >= 5
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardwebhookfailing"
             summary: "{{ $labels.provider }} card webhooks of {{ $labels.team }} cannot be applied (502); the provider may turn the webhook off"
@@ -161,7 +161,7 @@ spec:
         # stays red and every PR of it waits at the merge gate. One refusal is enough; a request with no token is not counted.
         - alert: WeftCiReportRefused
           expr: sum by (team) (increase(weft_ci_reports_total{result="refused"}[30m])) > 0
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftcireportrefused"
             summary: "CI or e2e reports of {{ $labels.team }} are refused: a pipeline sends a token that is not its repo's, so its PRs never pass ci-green"
@@ -170,7 +170,7 @@ spec:
         # reports green CI for every repo of every team. The switch should be off here; one use is enough.
         - alert: WeftCiGlobalTokenUsed
           expr: sum by (team) (increase(weft_ci_reports_total{result="global_token"}[30m])) > 0
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftciglobaltokenused"
             summary: "A pipeline of {{ $labels.team }} reports CI with the shared key (WEFT_CI_GLOBAL_TOKEN is on): one leaked key reports green CI for every repo"
@@ -178,20 +178,20 @@ spec:
         # weft_meeting_wait_seconds is 0 while no meeting waits, so a GPU PC that is off without a meeting does not page.
         - alert: WeftVoiceDown
           expr: max by (team) (weft_meeting_wait_seconds) > 7200
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftvoicedown"
             summary: "A meeting of {{ $labels.team }} has waited over 2 hours for the voice service (the GPU PC)"
         - alert: WeftBoardSyncStale
           expr: max by (team, provider, board) (weft_board_sync_age_seconds) > 900
           for: 5m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardsyncstale"
             summary: "{{ $labels.board }} has not synced into {{ $labels.team }}'s card mirror for over 15 minutes; cards and plans show old titles and states"
         - alert: WeftBoardWriteFailing
           expr: sum by (team, provider, op) (increase(weft_board_write_failures_total[30m])) > 3
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardwritefailing"
             summary: "Weft's writes to {{ $labels.team }}'s {{ $labels.provider }} board ({{ $labels.op }}) keep failing; people there stop seeing what Weft does"
@@ -211,14 +211,14 @@ spec:
                 unless on (namespace) kube_pod_info{namespace=~"pv-.+", pod!~".+-auth-[^-]+-[^-]+"})
             )
           for: 10m
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftpreviewnotready"
             summary: "Preview {{ $labels.namespace }} has not been ready for 10 minutes"
         # 336 h is the longest onPullRequest.preview.ttlHours a team can choose: past it the preview is too old for any team.
         - alert: WeftPreviewOrphaned
           expr: max by (namespace) (time() - kube_namespace_created{namespace=~"pv-.+"}) > 336 * 3600
-          labels: { severity: warning }
+          labels: { severity: warning, service: weft }
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftprevieworphaned"
             summary: "Preview namespace {{ $labels.namespace }} is over 14 days old, longer than any team's preview TTL"

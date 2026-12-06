@@ -14,16 +14,20 @@ spec:
           expr: longhorn_volume_robustness == 2
           for: 10m
           labels:
+            service: platform-storage
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornvolumedegraded"
             summary: "Longhorn volume degraded"
             description: "Volume {{ $labels.volume }} has been degraded (missing a healthy replica) for more than 10 minutes. Check Longhorn node capacity before assuming a bug."
         - alert: LonghornVolumeFaulted
           expr: longhorn_volume_robustness == 3
           for: 5m
           labels:
+            service: platform-storage
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornvolumefaulted"
             summary: "Longhorn volume faulted"
             description: "Volume {{ $labels.volume }} is faulted — no usable replica. Data may be at risk."
         # A disk whose filesystem died (e.g. XFS shut down after host I/O errors) never shows up
@@ -33,8 +37,10 @@ spec:
           expr: longhorn_disk_status{condition="ready"} == 0
           for: 10m
           labels:
+            service: platform-storage
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhorndisknotready"
             summary: "Longhorn disk not ready"
             description: "Longhorn disk {{ $labels.disk }} on node {{ $labels.node }} is not ready ({{ $labels.condition_reason }}). Volumes cannot attach on that node and its replicas are lost. Check `talosctl -n <node-ip> dmesg` for I/O errors and the Proxmox host's `dmesg` for SATA link resets."
         - alert: LonghornNodeStorageLow
@@ -42,8 +48,10 @@ spec:
             (longhorn_node_storage_usage_bytes / longhorn_node_storage_capacity_bytes) > 0.85
           for: 15m
           labels:
+            service: platform-storage
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornnodestoragelow"
             summary: "Longhorn node storage above 85%"
             description: "Longhorn node {{ $labels.node }} is over 85% full. Replicas may fail to schedule (ReplicaSchedulingFailure) and degraded volumes will not self-heal."
         - alert: LonghornNodeStorageCritical
@@ -51,7 +59,9 @@ spec:
             (longhorn_node_storage_usage_bytes / longhorn_node_storage_capacity_bytes) > 0.95
           for: 5m
           labels:
+            service: platform-storage
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornnodestoragecritical"
             summary: "Longhorn node storage above 95%"
             description: "Longhorn node {{ $labels.node }} is over 95% full. New volumes and replica rebuilds will fail."

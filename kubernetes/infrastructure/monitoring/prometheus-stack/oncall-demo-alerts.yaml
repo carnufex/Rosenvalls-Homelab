@@ -19,7 +19,9 @@ spec:
           expr: max by (namespace, pod, container) (kube_pod_container_status_waiting_reason{namespace="oncall-demo", reason="CrashLoopBackOff"}) > 0
           for: 0s
           labels:
+            service: oncall-demo
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/apps.md#oncalldemopodcrashlooping"
             summary: "A pod in oncall-demo is crash looping"
             description: "{{ $labels.namespace }}/{{ $labels.pod }} container {{ $labels.container }} is in CrashLoopBackOff."
