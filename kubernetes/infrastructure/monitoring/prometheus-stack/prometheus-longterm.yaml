@@ -114,16 +114,20 @@ spec:
           expr: up{job="federate-main"} == 0 or absent(up{job="federate-main"})
           for: 15m
           labels:
+            service: platform-monitoring
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#prometheuslongtermfederationfailing"
             summary: "Long-term Prometheus cannot federate from the main Prometheus"
             description: "prometheus-longterm has not scraped /federate on kube-prometheus-stack-prometheus for 15 minutes; the kWh history gets a gap. Check Status > Targets on prometheus-longterm (kubectl -n monitoring port-forward svc/prometheus-longterm 9090)."
         - alert: PrometheusLongtermNoPowerSeries
           expr: absent(host:rapl_power_watts:rate5m)
           for: 30m
           labels:
+            service: platform-monitoring
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#prometheuslongtermnopowerseries"
             summary: "Long-term Prometheus receives no host power series"
             description: "Federation works but carries no host:rapl_power_watts:rate5m: the recording rule (proxmox-telemetry-rules.yaml) or the proxmox-node scrape is broken in the main Prometheus."
 ---
@@ -156,8 +160,10 @@ spec:
           expr: up{job="prometheus-longterm"} == 0 or absent(up{job="prometheus-longterm"})
           for: 15m
           labels:
+            service: platform-monitoring
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#prometheuslongtermdown"
             summary: "Long-term Prometheus is down"
             description: "prometheus-longterm (400-day energy history) has not answered for 15 minutes. kubectl -n monitoring get pod prometheus-prometheus-longterm-0; its PVC is Longhorn single-replica."
 ---

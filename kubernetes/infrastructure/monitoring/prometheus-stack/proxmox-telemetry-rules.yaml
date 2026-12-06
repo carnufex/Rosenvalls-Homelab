@@ -41,16 +41,20 @@ spec:
           expr: pve_up{job="proxmox-pve", id=~"node/.+"} == 0
           for: 5m
           labels:
+            service: platform-hosts
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxhostdown"
             summary: "Proxmox host {{ $labels.id }} is offline"
             description: "The Proxmox cluster has seen {{ $labels.id }} offline for 5 minutes; its VMs (Talos nodes, HAOS on clevoP150SM) are down with it. Check power/network of the machine, then `pvecm status` on another host."
         - alert: ProxmoxClusterNotQuorate
           expr: pve_cluster_info{job="proxmox-pve", quorate!="1"}
           for: 5m
           labels:
+            service: platform-hosts
             severity: critical
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxclusternotquorate"
             summary: "Proxmox cluster has lost quorum"
             description: "Cluster {{ $labels.id }} is not quorate: no VM can be started, changed or migrated. Run `pvecm status` on a host."
         # Guest flagged "start at boot" that is not running. Talos VMs also show
@@ -61,8 +65,10 @@ spec:
             and on (id) (pve_onboot_status{job="proxmox-pve-node"} == 1)
           for: 10m
           labels:
+            service: platform-hosts
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxguestdown"
             summary: "Proxmox guest {{ $labels.id }} is not running"
             description: "{{ $labels.id }} has onboot=1 but has not been running for 10 minutes. `qm status <vmid>` / `qm start <vmid>` on its host (see pve_guest_info{id=\"{{ $labels.id }}\"} for the node)."
         - alert: ProxmoxNodeExporterDown
@@ -72,23 +78,29 @@ spec:
             label_replace(pve_up{job="proxmox-pve", id=~"node/.+"} == 0, "host", "$1", "id", "node/(.+)")
           for: 10m
           labels:
+            service: platform-hosts
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxnodeexporterdown"
             summary: "node_exporter on Proxmox host {{ $labels.host }} is not answering"
             description: "Prometheus cannot scrape {{ $labels.host }}:9100 for 10 minutes while the host itself is up. `systemctl status prometheus-node-exporter` on the host; reinstall with scripts/install-proxmox-node-exporter.ps1 -Hosts <ip>."
         - alert: ProxmoxPveExporterDown
           expr: up{job=~"proxmox-pve|proxmox-pve-node"} == 0 or absent(up{job="proxmox-pve"})
           for: 10m
           labels:
+            service: platform-hosts
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxpveexporterdown"
             summary: "pve-exporter cannot read the Proxmox API ({{ $labels.job }} {{ $labels.instance }})"
             description: "No Proxmox VE API metrics for 10 minutes, so ProxmoxHostDown/ProxmoxGuestDown are blind. `kubectl -n monitoring logs deploy/pve-exporter`; a 401 means the token root@pam!monitoring was revoked (Bitwarden proxmox-monitoring-token)."
         - alert: ProxmoxRaplCollectorFailing
           expr: node_scrape_collector_success{job="proxmox-node", collector="rapl"} == 0
           for: 30m
           labels:
+            service: platform-hosts
             severity: warning
           annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxraplcollectorfailing"
             summary: "No energy reading from Proxmox host {{ $labels.host }}"
             description: "node_exporter's RAPL collector fails on {{ $labels.host }}, so its power/kWh panels are empty. Usually energy_uj lost its read access: check the systemd drop-in prometheus-node-exporter.service.d/10-homelab-rapl.conf (CAP_DAC_READ_SEARCH)."
