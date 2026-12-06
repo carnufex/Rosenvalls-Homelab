@@ -148,6 +148,15 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftwebhookrejected"
             summary: "{{ $labels.provider }} webhooks for {{ $labels.team }} are rejected: the webhook secret does not match"
+        # A card delivery Weft could not apply answers 502 (an Azure DevOps re-read failed: token, network). The poll still
+        # catches the change, but a webhook that always fails wastes every delivery and the provider may turn it off.
+        - alert: WeftBoardWebhookFailing
+          expr: sum by (team, provider) (increase(weft_webhooks_total{result="failed"}[30m])) >= 5
+          labels: { severity: warning }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftboardwebhookfailing"
+            summary: "{{ $labels.provider }} card webhooks of {{ $labels.team }} cannot be applied (502); the provider may turn the webhook off"
+            runbook: "logs: msg=webhook.card status=failed with card and error"
         # A pipeline sent a token that is not its repo's (rotated, or pasted into the wrong repo): that repo's ci-green gate
         # stays red and every PR of it waits at the merge gate. One refusal is enough; a request with no token is not counted.
         - alert: WeftCiReportRefused
