@@ -99,7 +99,14 @@ spec:
             - name: config
               mountPath: /etc/pve-exporter
               readOnly: true
+            # gunicorn's worker heartbeat file; the root filesystem is read-only.
+            - name: tmp
+              mountPath: /tmp
       volumes:
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Mi
         - name: config
           secret:
             secretName: pve-exporter-config
