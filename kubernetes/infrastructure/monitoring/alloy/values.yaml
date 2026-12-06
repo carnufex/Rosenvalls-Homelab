@@ -83,6 +83,10 @@ alloy:
 
       loki.process "pods" {
         stage.cri {}
+        // filename (one per rotated file) would multiply streams; namespace/pod/container already say where.
+        stage.label_drop {
+          values = ["filename"]
+        }
         // No level label: Loki 3 detects a line's level itself (detected_level, structured metadata).
         stage.static_labels {
           values = { cluster = "homelab" }
