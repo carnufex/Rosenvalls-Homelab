@@ -69,7 +69,7 @@
 - App-specific rules go in a `PrometheusRule` with label `release: kube-prometheus-stack` in the `monitoring` namespace.
 - Alerts reach a person through Alertmanager → Slack (`alertmanager-slack` ExternalSecret); the daily health check also
   posts to Slack.
-- Logs: Loki (`kubernetes/infrastructure/monitoring/loki-stack`), queried in Grafana.
+- Logs: Loki 3 (`kubernetes/infrastructure/monitoring/loki`), shipped by Grafana Alloy (`.../alloy`) from every pod's stdout with labels `namespace`, `pod`, `container`, `app`, `service_name`; queried in Grafana.
 
 ## Verify
 

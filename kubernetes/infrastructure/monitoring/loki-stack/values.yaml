@@ -51,8 +51,9 @@ loki:
             prefix: index_
             period: 24h
 
+# Off since 2026-12-06: Grafana Alloy ships logs to Loki 3 (../alloy, ../loki). This Loki is read-only until removed.
 promtail:
-  enabled: true
+  enabled: false
   config:
     clients:
       - url: http://loki-stack:3100/loki/api/v1/push

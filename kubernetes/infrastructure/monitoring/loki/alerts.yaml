@@ -1,0 +1,89 @@
+# Logs stop silently: Loki down, nothing arriving, Alloy missing on a node, or Alloy failing to deliver. Runbook entries in
+# docs/runbooks/monitoring.md (the alert contract, docs/runbooks/README.md).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: loki-alloy
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: loki-alloy
+      rules:
+        - alert: LokiDown
+          expr: absent(up{job="monitoring/loki"} == 1)
+          for: 10m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#lokidown"
+            summary: "Loki has not answered for 10 minutes: no logs are stored or searchable"
+            description: "Prometheus cannot scrape Loki (job monitoring/loki). Alloy retries for a while, then drops lines. kubectl -n monitoring get pod loki-0; kubectl -n monitoring logs loki-0 --previous."
+        - alert: LokiIngestionStopped
+          expr: sum(rate(loki_distributor_bytes_received_total{job="monitoring/loki"}[15m])) == 0
+          for: 15m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#lokiingestionstopped"
+            summary: "Loki is up but has received no log lines for 15 minutes"
+            description: "Loki answers, but no shipper pushes to it: Alloy is down everywhere or cannot reach loki.monitoring.svc:3100. kubectl -n monitoring get pods -l app.kubernetes.io/name=alloy; kubectl -n monitoring logs ds/alloy -c alloy --tail=50."
+        - alert: LokiRequestErrors
+          expr: >-
+            100 * sum by (route) (rate(loki_request_duration_seconds_count{job="monitoring/loki", status_code=~"5.."}[5m]))
+              / sum by (route) (rate(loki_request_duration_seconds_count{job="monitoring/loki"}[5m]))
+            > 10
+          for: 15m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#lokirequesterrors"
+            summary: "Loki fails {{ $value | humanize }}% of {{ $labels.route }} requests"
+            description: "More than 10% of Loki's {{ $labels.route }} requests return 5xx for 15 minutes. Pushes failing lose logs; queries failing blind Grafana and Lots. kubectl -n monitoring logs loki-0 --since=30m | Select-String level=error."
+        - alert: LokiStorageFilling
+          expr: >-
+            kubelet_volume_stats_used_bytes{namespace="monitoring", persistentvolumeclaim="storage-loki-0"}
+              / kubelet_volume_stats_capacity_bytes{namespace="monitoring", persistentvolumeclaim="storage-loki-0"}
+            > 0.85
+          for: 30m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#lokistoragefilling"
+            summary: "Loki's volume is {{ $value | humanizePercentage }} full"
+            description: "storage-loki-0 is over 85% full. When it fills, Loki stops accepting logs. Retention is 7 days (loki/values.yaml); a noisy app can outgrow it."
+        - alert: AlloyNotRunningOnNode
+          expr: kube_daemonset_status_number_unavailable{namespace="monitoring", daemonset="alloy"} > 0
+          for: 15m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#alloynotrunningonnode"
+            summary: "Alloy is not running on {{ $value }} node(s): their pods' logs are not collected"
+            description: "The alloy DaemonSet has unavailable pods for 15 minutes. kubectl -n monitoring get pods -l app.kubernetes.io/instance=alloy -o wide."
+        - alert: AlloyEventsDown
+          expr: absent(up{job="alloy-events"} == 1)
+          for: 15m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#alloyeventsdown"
+            summary: "Kubernetes events are not shipped to Loki"
+            description: "alloy-events has not been scraped for 15 minutes, so Kubernetes events (job integrations/kubernetes/eventhandler) are missing from Loki. kubectl -n monitoring logs deploy/alloy-events --tail=50."
+        - alert: AlloyLogsDropped
+          expr: sum by (instance) (rate(loki_write_dropped_entries_total{job=~"alloy|alloy-events"}[10m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+            service: platform-monitoring
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/monitoring.md#alloylogsdropped"
+            summary: "Alloy {{ $labels.instance }} drops log lines it cannot deliver"
+            description: "Alloy gave up sending lines to Loki for 10 minutes (Loki down, rejecting with 429 over the ingestion limit, or lines too old). kubectl -n monitoring logs <alloy pod> -c alloy | Select-String loki.write."

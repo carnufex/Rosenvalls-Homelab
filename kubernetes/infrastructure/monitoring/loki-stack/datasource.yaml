@@ -1,28 +1,19 @@
+# The old Loki 2.6, read-only since 2026-12-06 (promtail is off; Loki 3 and Alloy in ../loki and ../alloy took over, #58). Kept
+# so the last week of logs stays searchable; remove this folder on or after 2026-12-13, when Loki 3 holds a full week.
 apiVersion: v1
 kind: ConfigMap
 metadata:
-  name: grafana-datasource-loki
+  name: grafana-datasource-loki-old
   namespace: monitoring
   labels:
     grafana_datasource: "1"
 data:
-  loki-datasource.yaml: |-
+  loki-old-datasource.yaml: |-
     apiVersion: 1
-    # Recreated once with a fixed uid, so the Tempo datasource can link a span to its log lines.
-    deleteDatasources:
-      - name: Loki
-        orgId: 1
     datasources:
-      - name: Loki
+      - name: Loki (old, until 2026-12-13)
         type: loki
-        uid: loki
+        uid: loki-old
         url: http://loki-stack:3100
         access: proxy
         isDefault: false
-        jsonData:
-          # A log line's trace_id (Lots logs it in its JSON lines) opens the trace in Tempo.
-          derivedFields:
-            - name: trace_id
-              matcherRegex: '"trace_id":"(\w+)"'
-              url: '$${__value.raw}'
-              datasourceUid: tempo
