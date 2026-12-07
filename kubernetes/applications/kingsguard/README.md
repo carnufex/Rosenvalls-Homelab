@@ -14,3 +14,6 @@ open a lobby, and anyone with a room code can join it.
   campaigns are saved after every action and round, so a party reloads and rejoins.
 - **Backup:** `kubectl -n kingsguard exec deploy/kingsguard -- cat /data/kingsguard.db > kingsguard.db`
   (stop play first, or the copy may miss the WAL).
+- **Telemetry** (carnufex/kingsguard#297): JSON logs on stdout (Loki: `{namespace="kingsguard"} | json`, fields `level`,
+  `msg`, `component`, `requestId`, `playerId`, `room`); Prometheus `/metrics` on the `metrics` port 9464, scraped by the
+  ServiceMonitor in `monitoring.yaml`, which also holds the alerts (`Kingsguard*`, runbooks in `docs/runbooks/apps.md`).

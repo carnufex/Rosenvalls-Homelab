@@ -26,7 +26,7 @@ One heading per alert, named exactly as the alert. Under it:
 
 ## Runbooks
 
-- [apps.md](apps.md): pods, deployments, PVCs and nodes (`Homelab*`, `OncallDemo*`)
+- [apps.md](apps.md): pods, deployments, PVCs and nodes (`Homelab*`, `OncallDemo*`), and Kingsguard (`Kingsguard*`)
 - [storage.md](storage.md): Longhorn (`Longhorn*`)
 - [ingress.md](ingress.md): Cilium envoy, the gateways, Cloudflare (`CiliumEnvoy*`, `Gateway*`, `Cloudflare*`)
 - [database.md](database.md): CloudNativePG (`CNPG*`)

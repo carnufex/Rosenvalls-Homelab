@@ -1,0 +1,72 @@
+# Prometheus for Kingsguard (carnufex/kingsguard#297): /metrics on the metrics port (KG_METRICS_PORT, 9464; the public
+# HTTPRoute only routes 8080). The namespace has no network policy, so Prometheus reaches it without one.
+# Metrics: kingsguard_http_request_duration_seconds{method,route,status}, kingsguard_rooms_active, kingsguard_players_connected,
+# kingsguard_ws_{connections,disconnects,errors}_total, kingsguard_log_errors_total{component}, Node.js defaults.
+# Logs: JSON on stdout, in Loki as {namespace="kingsguard"} | json (level, msg, component, requestId, playerId, room).
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: kingsguard
+  namespace: kingsguard
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: kingsguard
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 30s
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: kingsguard
+  namespace: kingsguard
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: kingsguard
+      rules:
+        - alert: KingsguardDown
+          expr: absent(up{namespace="kingsguard", service="kingsguard"} == 1)
+          for: 5m
+          labels: { severity: critical, service: kingsguard }
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/apps.md#kingsguarddown"
+            summary: Kingsguard is not answering scrapes.
+            description: "No kingsguard pod has answered a /metrics scrape for 5 minutes: the game at kingsguard.rosenvall.se is down or restarting, and open co-op rooms are lost."
+        # 5xx over 5 % of requests, and at least 3 of them, so a single failure in a quiet hour does not page
+        - alert: KingsguardHighErrorRate
+          expr: >-
+            sum(rate(kingsguard_http_request_duration_seconds_count{namespace="kingsguard", status=~"5.."}[10m]))
+              / clamp_min(sum(rate(kingsguard_http_request_duration_seconds_count{namespace="kingsguard"}[10m])), 1e-9) > 0.05
+            and sum(increase(kingsguard_http_request_duration_seconds_count{namespace="kingsguard", status=~"5.."}[10m])) >= 3
+          for: 10m
+          labels: { severity: warning, service: kingsguard }
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/apps.md#kingsguardhigherrorrate"
+            summary: "Over 5 % of Kingsguard's HTTP requests fail with 5xx ({{ $value | humanizePercentage }})."
+            description: "Kingsguard answers 5xx on more than 5 % of its HTTP requests over 10 minutes (sign-in, account API or static files). The failing route is in kingsguard_http_request_duration_seconds_count by route; each failure is logged with its request id."
+        # Every error-level log record counts in kingsguard_log_errors_total{component}: lobby handler crashes, fight
+        # mismatches between server and client, failed saves, auth failures, uncaught exceptions.
+        - alert: KingsguardErrorSpike
+          expr: sum by (component) (increase(kingsguard_log_errors_total{namespace="kingsguard"}[10m])) > 5
+          for: 2m
+          labels: { severity: warning, service: kingsguard }
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/apps.md#kingsguarderrorspike"
+            summary: "Kingsguard logged {{ $value | humanize }} errors in component {{ $labels.component }} in 10 minutes."
+            description: "More than 5 error-level log records from component {{ $labels.component }} in 10 minutes. The records, with room and player ids, are in Loki: {namespace=\"kingsguard\"} | json | level=\"error\" | component=\"{{ $labels.component }}\"."
+        # Socket errors (not ordinary closes): broken frames, oversize payloads, a proxy cutting connections.
+        - alert: KingsguardWebSocketErrors
+          expr: sum(increase(kingsguard_ws_errors_total{namespace="kingsguard"}[10m])) > 10
+          for: 5m
+          labels: { severity: warning, service: kingsguard }
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/apps.md#kingsguardwebsocketerrors"
+            summary: "Kingsguard WebSocket connections are erroring ({{ $value | humanize }} in 10 minutes)."
+            description: "More than 10 WebSocket socket errors in 10 minutes: co-op players are being dropped. The ws log records name the player and room."
