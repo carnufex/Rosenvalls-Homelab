@@ -47,13 +47,16 @@ spec:
         - name: tmp
           emptyDir: {}
       containers:
-        - name: toolpack
+        # Named after the app, so Loki's container label is lots-toolpack-updates (the Lots runbooks query it).
+        - name: lots-toolpack-updates
           image: registry.rosenvall.se/carnufex/lots-mcp-toolpack:sha-1cf2546@sha256:d51456039efc7e203dc495df051571bd902496b79e357ed47347b9f561ba4863
           ports:
             - containerPort: 8080
               name: http
           env:
             - { name: HOME, value: /tmp }
+            # Spans per tool call (service lots-toolpack) to the collector, children of the shell's span; egress in networkpolicy.yaml.
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector.monitoring:4317" }
             - { name: Mcp__AuthTokenRef, value: "env:LOTS_MCP_TOKEN" }
             - name: LOTS_MCP_TOKEN
               valueFrom:

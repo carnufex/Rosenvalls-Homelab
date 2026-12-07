@@ -48,7 +48,8 @@ spec:
           configMap:
             name: lots-oncall-openapi
       containers:
-        - name: toolpack
+        # Named after the app, so Loki's container label is lots-toolpack (the Lots runbooks query it).
+        - name: lots-toolpack
           image: registry.rosenvall.se/carnufex/lots-mcp-toolpack:sha-1cf2546@sha256:d51456039efc7e203dc495df051571bd902496b79e357ed47347b9f561ba4863
           ports:
             - containerPort: 8080
@@ -61,6 +62,8 @@ spec:
             - { name: Internet__Feeds__1__Name, value: bbc }
             - { name: Internet__Feeds__1__Url, value: "https://feeds.bbci.co.uk/news/world/rss.xml" }
             - { name: HOME, value: /tmp }
+            # Spans per tool call (service lots-toolpack) to the collector, children of the shell's span; egress in networkpolicy.yaml.
+            - { name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector.monitoring:4317" }
             # Only the shell may call the tool pack: it refuses a call without this token (Lots #342; the shell sends it, app.yaml).
             - { name: Mcp__AuthTokenRef, value: "env:LOTS_MCP_TOKEN" }
             - name: LOTS_MCP_TOKEN
