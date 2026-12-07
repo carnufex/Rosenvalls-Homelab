@@ -49,7 +49,7 @@ spec:
       containers:
         # Named after the app, so Loki's container label is lots-toolpack-updates (the Lots runbooks query it).
         - name: lots-toolpack-updates
-          image: registry.rosenvall.se/carnufex/lots-mcp-toolpack:sha-1cf2546@sha256:d51456039efc7e203dc495df051571bd902496b79e357ed47347b9f561ba4863
+          image: registry.rosenvall.se/carnufex/lots-mcp-toolpack:sha-6e0b2b0@sha256:61634ae09eeada9d29032a61674ea59f22a089dbe068273a25f67046bc3c50fd
           ports:
             - containerPort: 8080
               name: http
