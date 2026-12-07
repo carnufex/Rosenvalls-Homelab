@@ -57,6 +57,25 @@ spec:
           annotations:
             runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftapierrors"
             summary: "Over 5% of Weft API requests of {{ $labels.team }} fail with 5xx"
+        # The API answers slowly for everyone (#391): p95 over all routes, with a traffic floor so a quiet hour's one slow
+        # request does not page. namespace: other apps export the same standard histogram name.
+        - alert: WeftApiLatencyHigh
+          expr: histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{namespace="weft-system"}[5m]))) > 2 and on() sum(rate(http_server_request_duration_seconds_count{namespace="weft-system"}[5m])) > 0.05
+          for: 10m
+          labels: { severity: warning, service: weft }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#weftapilatencyhigh"
+            summary: "Weft's API answers slowly: p95 {{ $value | humanizeDuration }} for 10 minutes"
+            description: "The 95th percentile of http_server_request_duration_seconds over every route has been above 2 s for 10 minutes. Break it down by route to find the slow endpoint; check nodejs_eventloop_lag_p99_seconds for a blocked event loop."
+        # One process serves every team: a blocked event loop delays every request, WebSocket and timer at once (#391).
+        - alert: WeftEventLoopLagHigh
+          expr: max(nodejs_eventloop_lag_p99_seconds{namespace="weft-system"}) > 0.5
+          for: 10m
+          labels: { severity: warning, service: weft }
+          annotations:
+            runbook_url: "https://weft.rosenvall.se/docs/RUNBOOK.md#wefteventlooplaghigh"
+            summary: "Weft's event loop is blocked: p99 lag {{ $value | humanizeDuration }} for 10 minutes"
+            description: "nodejs_eventloop_lag_p99_seconds of the weft-api process has been above 0.5 s for 10 minutes: synchronous work (a large SQLite query, JSON of a big payload, a sync fs or child_process call) holds the loop, and every team's requests and sessions wait behind it."
         - alert: WeftBudgetNearlyUsed
           expr: weft_team_spend_today_usd > 0.8 * weft_team_daily_budget_usd
           labels: { severity: warning, service: weft }
