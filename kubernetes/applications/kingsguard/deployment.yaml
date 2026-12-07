@@ -33,11 +33,14 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - { name: http, containerPort: 8080 }
+            # Prometheus /metrics, scraped by the ServiceMonitor (monitoring.yaml); not routed by the HTTPRoute
+            - { name: metrics, containerPort: 9464 }
           env:
             - { name: PORT, value: "8080" }
             - { name: KG_DB, value: /data/kingsguard.db }
             # one proxy (the gateway) in front: the client address for the /auth rate limit is the last X-Forwarded-For entry
             - { name: KG_TRUST_PROXY, value: "1" }
+            - { name: KG_METRICS_PORT, value: "9464" }
           # Sign in with Google (KG_GOOGLE_CLIENT_ID, KG_GOOGLE_CLIENT_SECRET, KG_PUBLIC_URL); without the Secret the server runs guest-only.
           envFrom:
             - secretRef: { name: kingsguard-google-oauth, optional: true }

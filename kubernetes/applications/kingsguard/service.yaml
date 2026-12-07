@@ -3,9 +3,13 @@ kind: Service
 metadata:
   name: kingsguard
   namespace: kingsguard
+  labels:
+    app.kubernetes.io/name: kingsguard
 spec:
   type: ClusterIP
   selector:
     app.kubernetes.io/name: kingsguard
   ports:
     - { name: http, port: 8080, targetPort: http, protocol: TCP }
+    # Prometheus /metrics (KG_METRICS_PORT), scraped by the ServiceMonitor in monitoring.yaml; the HTTPRoute does not route it
+    - { name: metrics, port: 9464, targetPort: metrics, protocol: TCP }
