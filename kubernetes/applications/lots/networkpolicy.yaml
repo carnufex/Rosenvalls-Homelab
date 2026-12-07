@@ -211,6 +211,15 @@ spec:
             - port: "8080"
               protocol: TCP
   egress:
+    # Traces over OTLP to the collector in monitoring (OTEL_EXPORTER_OTLP_ENDPOINT in toolpack.yaml).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: opentelemetry-collector
+      toPorts:
+        - ports:
+            - port: "4317"
+              protocol: TCP
     # The incidents demo: the demo pack's alert to the shell (Demo__Signals__Url, toolpack.yaml).
     - toEndpoints:
         - matchLabels:
@@ -275,6 +284,15 @@ spec:
             - port: "8080"
               protocol: TCP
   egress:
+    # Traces over OTLP to the collector in monitoring (OTEL_EXPORTER_OTLP_ENDPOINT in toolpack-updates.yaml).
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: opentelemetry-collector
+      toPorts:
+        - ports:
+            - port: "4317"
+              protocol: TCP
     - toEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: update-center
