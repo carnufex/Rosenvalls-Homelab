@@ -1,22 +1,73 @@
+# CloudNativePG alerts. Instance metrics come from podmonitor-instances.yaml; every series carries
+# namespace (the app's namespace, used as service), pod and cnpg_cluster.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
   name: cnpg-prometheus-rule
   namespace: cnpg-system
   labels:
-    prometheus: kube-prometheus
+    release: kube-prometheus-stack
 spec:
   groups:
   - name: cnpg
     rules:
-    - alert: CNPGClusterDegraded
-      annotations:
-        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgclusterdegraded"
-        description: Cluster {{ $labels.name }} in namespace {{ $labels.namespace }} is degraded.
-        summary: CNPG Cluster Degraded
+    - alert: CNPGInstanceDown
       expr: |
-        cnpg_cluster_status_phase{phase="healthy"} != 1
+        min by (namespace, pod, cnpg_cluster) (up{job="cnpg-system/cnpg-instances"}) == 0
+        or
+        min by (namespace, pod, cnpg_cluster) (cnpg_collector_up) == 0
       for: 5m
       labels:
         service: '{{ $labels.namespace }}'
+        severity: critical
+      annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpginstancedown"
+        summary: Postgres instance down
+        description: "CNPG instance {{ $labels.pod }} of cluster {{ $labels.cnpg_cluster }} in {{ $labels.namespace }} does not answer its exporter or Postgres is not reachable from it."
+    - alert: CNPGClusterNoPrimary
+      expr: |
+        count by (namespace, cnpg_cluster) (cnpg_pg_replication_in_recovery)
+        unless on (namespace, cnpg_cluster)
+        (cnpg_pg_replication_in_recovery == 0)
+      for: 5m
+      labels:
+        service: '{{ $labels.namespace }}'
+        severity: critical
+      annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgclusternoprimary"
+        summary: Postgres cluster has no primary
+        description: "Every reachable instance of CNPG cluster {{ $labels.cnpg_cluster }} in {{ $labels.namespace }} is in recovery. The app cannot write."
+    - alert: CNPGReplicationLagHigh
+      expr: max by (namespace, pod, cnpg_cluster) (cnpg_pg_replication_lag) > 300
+      for: 10m
+      labels:
+        service: '{{ $labels.namespace }}'
         severity: warning
+      annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgreplicationlaghigh"
+        summary: Postgres replica lagging
+        description: "Replica {{ $labels.pod }} of {{ $labels.cnpg_cluster }} is {{ $value | humanizeDuration }} behind the primary. A failover now would lose that much."
+    - alert: CNPGConnectionsNearMax
+      expr: |
+        sum by (namespace, pod, cnpg_cluster) (cnpg_backends_total)
+        / on (namespace, pod, cnpg_cluster)
+        max by (namespace, pod, cnpg_cluster) (cnpg_pg_settings_setting{name="max_connections"})
+        > 0.8
+      for: 10m
+      labels:
+        service: '{{ $labels.namespace }}'
+        severity: warning
+      annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgconnectionsnearmax"
+        summary: Postgres connections above 80% of max_connections
+        description: "{{ $labels.pod }} ({{ $labels.cnpg_cluster }}) uses {{ $value | humanizePercentage }} of max_connections. New connections will be refused when it reaches 100%."
+    - alert: CNPGTransactionIDWraparoundRisk
+      expr: max by (namespace, pod, cnpg_cluster, datname) (cnpg_pg_database_xid_age) > 1000000000
+      for: 1h
+      labels:
+        service: '{{ $labels.namespace }}'
+        severity: warning
+      annotations:
+        runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/database.md#cnpgtransactionidwraparoundrisk"
+        summary: Postgres transaction ID age above 1 billion
+        description: "Database {{ $labels.datname }} on {{ $labels.pod }} has XID age {{ $value }}. Autovacuum is not freezing; at ~2.1 billion Postgres stops accepting writes."

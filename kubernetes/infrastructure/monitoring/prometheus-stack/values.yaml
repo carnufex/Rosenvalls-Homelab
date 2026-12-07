@@ -74,12 +74,14 @@ grafana:
     enabled: false
   
   resources:
+    # Node Exporter Full (~100 panels, 1m refresh) pegged a 500m limit at 38%
+    # CFS throttling and ~440Mi of 512Mi: dashboards loaded in tens of seconds.
     requests:
-      cpu: 200m
-      memory: 256Mi
-    limits:
-      cpu: 500m
+      cpu: 300m
       memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 1Gi
 
 kubeStateMetrics:
   resources:

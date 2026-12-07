@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - rules.yaml
+  - podmonitor-instances.yaml
   - vendor/plugin-barman-cloud-v0.5.0/manifest.yaml
 
 helmCharts:
@@ -18,3 +19,7 @@ helmCharts:
 
 patches:
   - path: deployment-hardening-patch.yaml
+  - path: operator-podmonitor-release-label.yaml
+    target:
+      kind: PodMonitor
+      name: cloudnative-pg

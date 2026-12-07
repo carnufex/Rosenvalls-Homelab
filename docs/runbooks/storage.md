@@ -67,3 +67,31 @@ the node rebooted.
 **Not this:** the apps reporting write errors. They are a consequence.
 
 **Fix:** free space now (snapshots first). A person decides what data to move or delete.
+
+## LonghornVolumeBackupStale
+
+**Means:** an attached Longhorn volume has not had a successful backup in 36 hours. The `default-daily-backup` recurring job (03:00, group `default`) skipped or failed it, so a restore would lose more than a day.
+
+**Check:**
+1. Which volumes: `(time() - longhorn_volume_last_backup_at) / 3600` in Grafana, or
+   `kubectl -n longhorn-system get volumes.longhorn.io -o custom-columns=NAME:.metadata.name,NS:.status.kubernetesStatus.namespace,LAST:.status.lastBackupAt`.
+2. Failed backups: `kubectl -n longhorn-system get backups.longhorn.io --sort-by=.metadata.creationTimestamp | tail` (state `Error` and its message).
+3. The job pods: `kubectl -n longhorn-system get pods -l recurring-job.longhorn.io=default-daily-backup` and their logs.
+4. Is the volume in the `default` recurring-job group? (`kubectl -n longhorn-system get volume <vol> --show-labels`)
+
+**Not this:** paused apps (detached volumes in the `cold` group), Prometheus (`disposable`) and CNPG volumes (`cnpg`, protected by dumps). The alert excludes them.
+
+**Fix:** if the backup target is down, see [LonghornBackupTargetUnavailable](#longhornbackuptargetunavailable). Otherwise take a manual backup from the Longhorn UI (Volume → Create Backup) and fix the cause in the job log (usually a degraded volume or a full NFS export). If a new volume should be backed up, label it into the `default` group.
+
+## LonghornBackupTargetUnavailable
+
+**Means:** Longhorn cannot reach its backup target (`nfs://192.168.1.230:/srv/nfs/backup/longhorn`). Every backup fails until it is back.
+
+**Check:**
+1. `kubectl -n longhorn-system get backuptargets.longhorn.io` (AVAILABLE, and the condition message with `-o yaml`).
+2. The NFS VM at 192.168.1.230: is it up, is the export there, is the disk full?
+3. Was a node added or replaced? Its IP must be in the NFS export allowlist.
+
+**Not this:** a single failed backup. That is [LonghornVolumeBackupStale](#longhornvolumebackupstale).
+
+**Fix:** bring the NFS export back (start the VM, free space, add the node IP to the allowlist). Longhorn retries on its own; the next 03:00 run catches up, or take manual backups of the critical volumes.

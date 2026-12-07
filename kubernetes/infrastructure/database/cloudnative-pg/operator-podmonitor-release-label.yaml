@@ -1,0 +1,5 @@
+# The chart's operator PodMonitor has no release label, so Prometheus (podMonitorSelector
+# release=kube-prometheus-stack) ignored it. Add it here instead of relying on chart values.
+- op: add
+  path: /metadata/labels/release
+  value: kube-prometheus-stack

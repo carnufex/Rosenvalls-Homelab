@@ -65,3 +65,33 @@ spec:
             runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornnodestoragecritical"
             summary: "Longhorn node storage above 95%"
             description: "Longhorn node {{ $labels.node }} is over 95% full. New volumes and replica rebuilds will fail."
+        # Backups: the default-daily-backup recurring job runs at 03:00 to the NFS
+        # backup target. Excluded on purpose: detached volumes (paused apps in the
+        # "cold" group, no writes), volumes never backed up (cnpg/disposable groups),
+        # and CNPG data/WAL volumes (Lots and cmdb carry stray one-off backups from
+        # Oct 2026; databases are protected by dumps, not Longhorn backups).
+        - alert: LonghornVolumeBackupStale
+          expr: >-
+            (
+              time() - max by (volume, pvc, pvc_namespace) (longhorn_volume_last_backup_at{pvc!~".+-postgresql-[0-9]+(-wal)?"})
+            ) > 36 * 3600
+            and on (volume) (max by (volume) (longhorn_volume_last_backup_at) > 0)
+            and on (volume) (max by (volume) (longhorn_volume_state{state="attached"}) == 1)
+          for: 1h
+          labels:
+            service: platform-storage
+            severity: warning
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornvolumebackupstale"
+            summary: "Longhorn volume backup older than 36h"
+            description: "Volume {{ $labels.volume }} ({{ $labels.pvc_namespace }}/{{ $labels.pvc }}) is attached but its last backup is {{ $value | humanizeDuration }} old. The 03:00 default-daily-backup job skipped or failed it."
+        - alert: LonghornBackupTargetUnavailable
+          expr: max by (backup_target) (longhorn_backup_target_status{condition="unavailable"}) == 1
+          for: 30m
+          labels:
+            service: platform-storage
+            severity: critical
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/storage.md#longhornbackuptargetunavailable"
+            summary: "Longhorn backup target unavailable"
+            description: "Longhorn backup target {{ $labels.backup_target }} has been unavailable for 30 minutes. No volume backups can be written until it is back."
