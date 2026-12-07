@@ -177,6 +177,15 @@ spec:
               protocol: TCP
             - port: "5432"
               protocol: TCP
+    # Prometheus scrapes the instance exporter (cnpg-system/podmonitor-instances.yaml).
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9187"
+              protocol: TCP
   egress:
     # The instance manager watches the Cluster resource and reports status through the API server.
     - toEntities:

@@ -1,0 +1,25 @@
+# Scrapes the Postgres exporter (port "metrics", 9187) of every CNPG instance pod in every
+# namespace. One monitor here instead of spec.monitoring.enablePodMonitor per Cluster: that field
+# is deprecated in CNPG 1.30 and its PodMonitors lack the release label Prometheus selects on.
+# Namespaces with a default-deny CiliumNetworkPolicy (lots, cmdb) must allow 9187 from Prometheus.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: cnpg-instances
+  namespace: cnpg-system
+  labels:
+    release: kube-prometheus-stack
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      cnpg.io/podRole: instance
+  podMetricsEndpoints:
+    - port: metrics
+      interval: 30s
+      relabelings:
+        - sourceLabels: [__meta_kubernetes_pod_label_cnpg_io_cluster]
+          targetLabel: cnpg_cluster
+        - sourceLabels: [__meta_kubernetes_pod_label_cnpg_io_instanceRole]
+          targetLabel: role
