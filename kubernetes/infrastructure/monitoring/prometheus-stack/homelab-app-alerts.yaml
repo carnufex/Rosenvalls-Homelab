@@ -50,7 +50,9 @@ spec:
             summary: "Homelab pod is stuck pending"
             description: "{{ $labels.namespace }}/{{ $labels.pod }} is still pending after 15 minutes, often due to mount or scheduling failures."
         - alert: HomelabNodeMemoryHigh
-          expr: 1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes > 0.85
+          # Kubernetes nodes only. Proxmox hosts (job proxmox-node) run fully allocated by design (~90 % with their VMs) and
+          # have their own pressure-based rule, ProxmoxHostMemoryPressure in proxmox-telemetry-rules.yaml.
+          expr: 1 - node_memory_MemAvailable_bytes{job!="proxmox-node"} / node_memory_MemTotal_bytes{job!="proxmox-node"} > 0.85
           for: 15m
           labels:
             service: platform-nodes

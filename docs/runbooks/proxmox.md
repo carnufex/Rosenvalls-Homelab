@@ -18,6 +18,21 @@ metrics and the RAPL energy readings. Fixing a host needs a person with shell ac
 
 **Fix:** a person brings the host back (power, network, hardware). Then check that its VMs started (`qm list`).
 
+## ProxmoxHostMemoryPressure
+
+**Means:** a host stalls on memory (PSI `memory waiting` above 5 % of the time) or has under 3 % `MemAvailable`, for 15 minutes.
+Next comes swapping, then the OOM killer, which kills a VM process (a Talos node).
+
+**Check:**
+1. Which VMs hold the RAM: `qm list` on the host, or the `pve_memory_usage_bytes` series per guest in Grafana.
+2. Is the host swapping: `node_vmstat_pswpout` rate for the host.
+
+**Not this:** 85-90 % used. `desktop` and `eliteDesk2` sit at ~90 % permanently because their VMs are sized to fill them; that
+is not pressure.
+
+**Fix:** move or shrink a VM (its size lives in `tofu/terraform.tfvars`, applied with `scripts/tofu.ps1`), or drain a Talos
+node on that host first if it has to stop.
+
 ## ProxmoxClusterNotQuorate
 
 **Means:** the Proxmox cluster has lost quorum. Running VMs keep running, but no VM can be started, changed or migrated.

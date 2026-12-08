@@ -39,7 +39,9 @@ spec:
             runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/lots.md#lotsdown"
             summary: No Lots shell is answering scrapes.
         - alert: LotsDependencyDown
-          expr: max by (name, kind) (lots_dependency_up) == 0
+          # documents, model and voice run on the dev box (192.168.1.215), which is off at night: they are optional, Lots posts
+          # its own down/back notes for them, and this rule fired every night on top of that. Cluster dependencies only.
+          expr: max by (name, kind) (lots_dependency_up{kind!~"documents|model|voice"}) == 0
           for: 5m
           labels: { severity: warning, service: lots }
           annotations:

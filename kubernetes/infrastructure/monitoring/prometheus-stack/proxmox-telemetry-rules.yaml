@@ -47,6 +47,22 @@ spec:
             runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxhostdown"
             summary: "Proxmox host {{ $labels.id }} is offline"
             description: "The Proxmox cluster has seen {{ $labels.id }} offline for 5 minutes; its VMs (Talos nodes, HAOS on clevoP150SM) are down with it. Check power/network of the machine, then `pvecm status` on another host."
+        - alert: ProxmoxHostMemoryPressure
+          # A host's VMs hold their RAM, so 85-90 % used is the normal state of a fully allocated host and not worth a page.
+          # Alert when the kernel actually stalls on memory (PSI) or MemAvailable is nearly gone - then swapping or the OOM
+          # killer (which picks a VM: a Talos node) is next.
+          expr: >-
+            rate(node_pressure_memory_waiting_seconds_total{job="proxmox-node"}[5m]) > 0.05
+            or
+            1 - node_memory_MemAvailable_bytes{job="proxmox-node"} / node_memory_MemTotal_bytes{job="proxmox-node"} > 0.97
+          for: 15m
+          labels:
+            service: platform-hosts
+            severity: warning
+          annotations:
+            runbook_url: "https://github.com/carnufex/Rosenvalls-Homelab/blob/master/docs/runbooks/proxmox.md#proxmoxhostmemorypressure"
+            summary: "Proxmox host {{ $labels.instance }} is under memory pressure"
+            description: "{{ $labels.instance }} stalls on memory or has under 3 % MemAvailable for 15 minutes; the host may swap or OOM-kill a VM."
         - alert: ProxmoxClusterNotQuorate
           expr: pve_cluster_info{job="proxmox-pve", quorate!="1"}
           for: 5m

@@ -63,7 +63,8 @@ Bitwarden entry; the ExternalSecret refreshes within its interval.
 
 ## HomelabNodeMemoryHigh
 
-**Means:** a node has used more than 85 % of its memory for 15 minutes. The kubelet will start evicting pods.
+**Means:** a Kubernetes node has used more than 85 % of its memory for 15 minutes. The kubelet will start evicting pods.
+Proxmox hosts are excluded: see [ProxmoxHostMemoryPressure](proxmox.md#proxmoxhostmemorypressure).
 
 **Check:**
 1. Which pods use the most:

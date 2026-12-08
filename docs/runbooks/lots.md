@@ -22,7 +22,8 @@ names the file and the error at startup.
 **Check:** the `name` and `kind` labels, then that dependency's pods: `kubectl -n lots get pods` (tool pack), or the model
 endpoint's own status.
 
-**Not this:** Lots' shell. It is up and reporting.
+**Not this:** Lots' shell. It is up and reporting. Nor the dev-box modules (`kind` documents, model, voice on 192.168.1.215):
+they are off whenever that machine is, so the rule leaves them out and Lots' own down/back notes cover them.
 
 **Fix:** bring the dependency back. Lots notices by itself.
 
