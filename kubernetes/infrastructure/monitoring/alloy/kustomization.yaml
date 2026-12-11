@@ -11,13 +11,13 @@ kind: Kustomization
 helmCharts:
   - name: alloy
     repo: https://grafana.github.io/helm-charts
-    version: 1.16.0
+    version: 1.16.1
     releaseName: alloy
     namespace: monitoring
     valuesFile: values.yaml
   - name: alloy
     repo: https://grafana.github.io/helm-charts
-    version: 1.16.0
+    version: 1.16.1
     releaseName: alloy-events
     namespace: monitoring
     valuesFile: values-events.yaml
