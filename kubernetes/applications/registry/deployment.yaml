@@ -9,7 +9,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "10"
 spec:
-  replicas: 0 # vacation pause
+  replicas: 1 # briefly available so Weft's enforced image-signature policy can reconcile its pause
   # RWO volume — never run two pods against the same blob store.
   strategy:
     type: Recreate
