@@ -10,7 +10,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "10"
 spec:
-  replicas: 1                 # in-memory incident store -> single replica
+  replicas: 0                 # vacation pause; in-memory incident store -> single replica
   revisionHistoryLimit: 3
   strategy:
     type: Recreate

@@ -609,7 +609,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "10"
 spec:
-  replicas: 1
+  replicas: 0 # vacation pause
   revisionHistoryLimit: 3
   strategy:
     # The new pod is ready before the old one goes. The audio volume is ReadWriteOnce (one node), so the pod affinity below

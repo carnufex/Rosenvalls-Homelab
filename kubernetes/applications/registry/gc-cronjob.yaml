@@ -15,6 +15,7 @@ metadata:
   namespace: registry
 spec:
   schedule: "30 4 * * 0"
+  suspend: true
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 3
   failedJobsHistoryLimit: 3

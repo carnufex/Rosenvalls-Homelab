@@ -7,6 +7,9 @@ kind: Cluster
 metadata:
   name: cmdb-postgresql
   namespace: cmdb
+  annotations:
+    argocd.argoproj.io/sync-wave: "20"
+    cnpg.io/hibernation: "on"
 spec:
   instances: 1
   inheritedMetadata:

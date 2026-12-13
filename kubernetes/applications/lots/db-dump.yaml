@@ -58,6 +58,7 @@ metadata:
     argocd.argoproj.io/sync-wave: "20"
 spec:
   schedule: "25 1 * * *"
+  suspend: true
   timeZone: Europe/Stockholm
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

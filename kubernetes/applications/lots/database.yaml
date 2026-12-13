@@ -5,6 +5,9 @@ kind: Cluster
 metadata:
   name: lots-postgresql
   namespace: lots
+  annotations:
+    argocd.argoproj.io/sync-wave: "20"
+    cnpg.io/hibernation: "on"
 spec:
   instances: 1
   inheritedMetadata:

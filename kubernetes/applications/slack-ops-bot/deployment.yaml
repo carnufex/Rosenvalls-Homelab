@@ -4,7 +4,7 @@ metadata:
   name: slack-ops-bot
   namespace: slack-ops-bot
 spec:
-  replicas: 1
+  replicas: 0 # vacation pause
   strategy:
     type: Recreate
   selector:

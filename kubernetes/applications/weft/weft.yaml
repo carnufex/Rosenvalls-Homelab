@@ -24,7 +24,7 @@ metadata:
   namespace: weft-system
   labels: { app.kubernetes.io/name: weft-api }
 spec:
-  replicas: 1                      # sessions live in this process; one replica until pod-per-session
+  replicas: 0                      # vacation pause; sessions live in this process until pod-per-session
   strategy: { type: Recreate }
   selector: { matchLabels: { app.kubernetes.io/name: weft-api } }
   template:

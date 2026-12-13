@@ -51,6 +51,7 @@ metadata:
   namespace: cmdb
 spec:
   schedule: "15 1 * * *"
+  suspend: true
   timeZone: Europe/Stockholm
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1

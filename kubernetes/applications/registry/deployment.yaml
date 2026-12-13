@@ -9,7 +9,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "10"
 spec:
-  replicas: 1
+  replicas: 0 # vacation pause
   # RWO volume — never run two pods against the same blob store.
   strategy:
     type: Recreate
