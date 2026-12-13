@@ -28,6 +28,9 @@ patches:
       - op: add
         path: /spec/revisionHistoryLimit
         value: 3
+      - op: replace
+        path: /spec/replicas
+        value: 0 # vacation pause
       - op: remove
         path: /spec/template/spec/hostUsers
 
