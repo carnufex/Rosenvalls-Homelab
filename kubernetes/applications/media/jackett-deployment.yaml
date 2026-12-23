@@ -30,7 +30,7 @@ spec:
                       - host1
       containers:
         - name: jackett
-          image: lscr.io/linuxserver/jackett:v0.25.176-ls67@sha256:2441fec302e107aec77453aec2420ff19cc3a3d77c00a4a93171c738ee82cb32
+          image: lscr.io/linuxserver/jackett:v0.25.242-ls74@sha256:7d685cbbafe9b8a65ebfb120916927b5bf103e90053bb29e5a04d78ac5753425
           imagePullPolicy: IfNotPresent
           envFrom:
             - configMapRef:
